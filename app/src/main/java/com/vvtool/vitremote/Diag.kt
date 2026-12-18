@@ -25,4 +25,8 @@ object Diag {
 
     @Synchronized
     fun dump(): String = if (lines.isEmpty()) "(暂无日志)" else lines.joinToString("\n")
+
+    @Synchronized
+    fun recent(n: Int): String =
+        if (lines.isEmpty()) "(暂无日志)" else lines.takeLast(n).joinToString("\n")
 }

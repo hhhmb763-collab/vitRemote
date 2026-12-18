@@ -171,6 +171,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                     updateCapture()
                 }
                 'p' -> c.send("{\"t\":\"pong\"}")
+                'g' -> c.send(DeviceInfo.toJson(mapOf("t" to "diag", "m" to Diag.recent(80))))
             }
         } catch (e: Exception) {
             err(c, e.message ?: e.toString())
