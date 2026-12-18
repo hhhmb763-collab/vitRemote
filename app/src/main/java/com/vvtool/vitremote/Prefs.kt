@@ -59,6 +59,62 @@ class Prefs(ctx: Context) {
         get() = sp.getString("last_known_latest", "") ?: ""
         set(v) = sp.edit().putString("last_known_latest", v).apply()
 
+    // ---- Custom stream settings (v1.1.1) ----
+    // All default to 0 = not customised: the web page's quality preset (V)
+    // drives the stream exactly as in v1.0.2. A field only takes effect once
+    // the user sets it in the app or via the streamSet command; upgrading
+    // therefore changes nothing and keeps every existing setting.
+
+    /** Custom stream width box in px, 0 = automatic (web preset). The web
+     *  protocol clamps to 2560; the app's native preset may store the real
+     *  panel size, so storage allows up to 4096. */
+    var streamWidth: Int
+        get() = sp.getInt("stream_width", 0)
+        set(v) = sp.edit().putInt("stream_width", if (v <= 0) 0 else v.coerceIn(160, 4096)).apply()
+
+    /** Custom stream height box in px, 0 = automatic. See [streamWidth]. */
+    var streamHeight: Int
+        get() = sp.getInt("stream_height", 0)
+        set(v) = sp.edit().putInt("stream_height", if (v <= 0) 0 else v.coerceIn(160, 4096)).apply()
+
+    /** Custom frame rate, 0 = automatic (web preset), else 10..120. */
+    var streamFps: Int
+        get() = sp.getInt("stream_fps", 0)
+        set(v) = sp.edit().putInt("stream_fps", if (v <= 0) 0 else v.coerceIn(10, 120)).apply()
+
+    /** Custom bitrate in kbps, 0 = automatic (estimated from resolution
+     *  when any custom field is set), else 200..30000. */
+    var streamKbps: Int
+        get() = sp.getInt("stream_kbps", 0)
+        set(v) = sp.edit().putInt("stream_kbps", if (v <= 0) 0 else v.coerceIn(200, 30000)).apply()
+
+    /** Keep the phone's aspect ratio when fitting the custom box (default
+     *  on). Off = width/height are independent encoder dimensions. Only
+     *  matters once a custom size is set. */
+    var aspectLock: Boolean
+        get() = sp.getBoolean("stream_aspect_lock", true)
+        set(v) = sp.edit().putBoolean("stream_aspect_lock", v).apply()
+
+    /** True once the user customised any stream field. */
+    val hasStreamCustom: Boolean
+        get() = streamWidth > 0 || streamHeight > 0 || streamFps > 0 || streamKbps > 0
+
+    /** Floating mouse cursor on the phone screen (default off, as in
+     *  v1.0.2 which had no cursor). Toggled from the app or the web page. */
+    var showCursor: Boolean
+        get() = sp.getBoolean("show_cursor", false)
+        set(v) = sp.edit().putBoolean("show_cursor", v).apply()
+
+    /** Cursor diameter档位 in dp: 20 (small) / 28 (medium) / 40 (large). */
+    var cursorSize: Int
+        get() = sp.getInt("cursor_size", 28)
+        set(v) = sp.edit().putInt("cursor_size", v.coerceIn(16, 56)).apply()
+
+    /** Cursor colour档位 index (see RemoteService.CURSOR_COLORS). */
+    var cursorColor: Int
+        get() = sp.getInt("cursor_color", 0)
+        set(v) = sp.edit().putInt("cursor_color", v.coerceIn(0, 4)).apply()
+
     /** The PIN currently in effect, in the mode selected by [strongPin]. */
     val pin: String
         get() = if (strongPin) strongPinValue else simplePinValue

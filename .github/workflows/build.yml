@@ -71,11 +71,10 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           cp "$APK" "vitRemote-$VERSION.apk"
           cat > release-notes.md <<'NOTES'
-          - 新增网页 JSON 控制协议：拖拽、双指缩放、界面文字查找点击、剪贴板与组合键
-          - 文本输入修复标点，支持选区插入、连删与长文本
-          - 新增声音传输与文件上传（增强 PIN），上传的 APK 可拉起系统安装器
-          - 新增连接唤醒、保持亮屏、空闲自动断开与服务器定时关闭
-          - App 内检查/下载更新，安装前校验包大小与 SHA-256
+          - 新增游戏模式：虚拟摇杆与按键布局，横屏适配
+          - 新增多点拖拽、多指触控与可调时长长按
+          - 新增键盘映射：按键触发点击、拖拽与组合操作
+          - 新增精准辅助与防误触，慢拖跟手更稳
           NOTES
           gh release create "$GITHUB_REF_NAME" "vitRemote-$VERSION.apk" \
             --title "vitRemote $GITHUB_REF_NAME" \

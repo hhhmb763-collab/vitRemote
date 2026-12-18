@@ -389,9 +389,29 @@ class WebServer(
 
     class Client(private val socket: Socket, private val out: OutputStream, val addr: String) {
         @Volatile var authenticated = false
-        @Volatile var liveWidth = 0          // requested stream width, 0 = not watching
+        // Effective stream parameters for this client (custom settings merged
+        // over the page's quality preset by RemoteService).
+        @Volatile var liveWidth = 0          // effective encoder width, 0 = none yet
+        @Volatile var liveHeight = 0         // effective encoder height, 0 = derive
         @Volatile var kbps = 2000
         @Volatile var fps = 30
+        /** Requested size box behind liveWidth/liveHeight (0 side = derive);
+         *  the encoder re-fits it on rotation. */
+        @Volatile var boxWidth = 0
+        @Volatile var boxHeight = 0
+        /** True while this client wants the stream (V width > 0). Separate
+         *  from liveWidth so applying custom settings to a hidden/background
+         *  page does not restart its stream. */
+        @Volatile var watching = false
+        // Last quality preset (V) this page announced: the base that custom
+        // settings override field by field.
+        @Volatile var baseWidth = 0
+        @Volatile var baseKbps = 2000
+        @Volatile var baseFps = 30
+        @Volatile var vSeen = false          // first V of this connection handled
+        /** Page explicitly picked a different preset after connecting: it
+         *  wins for this session only, persisted custom settings stay. */
+        @Volatile var streamOverride = false
         @Volatile var lastFrameCrc = 0L
         @Volatile var audioOn = false        // this client wants the PCM audio stream (binary type 5)
         /** Last control command time (heartbeat/info do not count); for idle disconnect. */

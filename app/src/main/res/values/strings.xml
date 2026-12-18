@@ -95,4 +95,38 @@
     <string name="update_go_authorize">Authorize</string>
     <string name="update_after_hint">After updating, re-check the accessibility service and web server (accessibility may need re-enabling after an in-place upgrade)</string>
     <string name="update_install_failed">Could not open the installer: %1$s</string>
+    <string name="section_stream">Picture</string>
+    <string name="stream_preset_hint">Presets are defined by the short edge (1080p = 1080 px short edge) and adapt to portrait/landscape. Native = the phone\'s real resolution. Automatic (default) follows the web page quality preset, unchanged from before.</string>
+    <string name="stream_preset_auto">Automatic (default)</string>
+    <string name="stream_preset_native">Native</string>
+    <string name="stream_width">Width (px)</string>
+    <string name="stream_height">Height (px)</string>
+    <string name="stream_aspect_lock">Keep aspect ratio</string>
+    <string name="stream_aspect_hint">On: the picture is fitted into the width × height box keeping the phone\'s ratio. Off: width and height are independent encoder dimensions.</string>
+    <string name="stream_fps">Frame rate (fps)</string>
+    <string name="stream_fps_hint">0 = automatic (web preset). Slider range 10–120; rates above what the encoder supports are lowered automatically.</string>
+    <string name="stream_kbps">Bitrate (kbps)</string>
+    <string name="stream_kbps_auto">Automatic</string>
+    <string name="stream_hint">0 width/height/fps = automatic. Changes are saved and applied to connected web pages immediately, without disconnecting. Automatic bitrate is estimated from the resolution.</string>
+    <string name="stream_range_size">Width/height: 0 (automatic) or 160–2560</string>
+    <string name="stream_range_fps">Frame rate: 0 (automatic) or 10–120</string>
+    <string name="stream_range_kbps">Bitrate: 200–30000 kbps, or turn on Automatic</string>
+    <string name="stream_summary_auto">Setting: automatic (web quality preset)</string>
+    <string name="stream_summary_set">Setting: %1$s · %2$s · %3$s</string>
+    <string name="stream_summary_actual">Actual: %1$d×%2$d · measured %3$d fps · %4$d kbps</string>
+    <string name="stream_summary_no_encoder">Actual: no encoder running (starts when a web page watches)</string>
+    <string name="stream_auto_value">automatic</string>
+    <string name="stream_kbps_auto_value">bitrate automatic (about %1$d kbps)</string>
+    <string name="cursor_show">Floating cursor on phone</string>
+    <string name="cursor_hint">Shows where the web mouse is on the phone screen (also visible in the video, hidden in screenshots). Off by default; can also be toggled from the web page. Hides itself after 5 s without movement or when no page is connected.</string>
+    <string name="cursor_size">Cursor size</string>
+    <string name="cursor_color">Cursor colour</string>
+    <string name="cursor_size_small">Small</string>
+    <string name="cursor_size_medium">Medium</string>
+    <string name="cursor_size_large">Large</string>
+    <string name="cursor_color_blue">Blue</string>
+    <string name="cursor_color_red">Red</string>
+    <string name="cursor_color_green">Green</string>
+    <string name="cursor_color_orange">Orange</string>
+    <string name="cursor_color_white">White</string>
 </resources>

@@ -12,9 +12,9 @@ html,body{height:100%;margin:0;overflow:hidden}
 body{background:var(--bg);color:var(--on);font:400 14px/20px system-ui,-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif}
 .ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .app{height:100%;display:flex;gap:28px;padding:20px;justify-content:center;align-items:stretch}
-.phone{height:100%;display:flex;gap:12px;align-items:center;min-width:0}
-.col{height:100%;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
-#scr{height:calc(100% - 118px);flex:none;aspect-ratio:9/19.5;background:#000;border-radius:24px;overflow:hidden;position:relative;touch-action:none;user-select:none;box-shadow:0 2px 12px rgba(0,0,0,.25);cursor:pointer}
+.phone{height:100%;display:flex;gap:12px;align-items:center;min-width:0;flex:1;justify-content:center}
+.col{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0;flex:1}
+#scr{--ar:.4615;width:min(100%,calc((100vh - 148px)*var(--ar)));width:min(100%,calc((100dvh - 148px)*var(--ar)));height:auto;flex:none;aspect-ratio:9/19.5;background:#000;border-radius:24px;overflow:hidden;position:relative;touch-action:none;user-select:none;box-shadow:0 2px 12px rgba(0,0,0,.25);cursor:pointer}
 #scr video,#scr img,#scr canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;pointer-events:none;-webkit-user-drag:none}
 #ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#d6d6e0;background:rgba(0,0,0,.45);pointer-events:none;text-align:center;padding:16px;z-index:2}
 #ph .ic{width:40px;height:40px}
@@ -98,6 +98,34 @@ button:disabled{opacity:.45;cursor:default}
 #cursor{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #ff5252;border-radius:50%;pointer-events:none;z-index:3;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 #cursor::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#ff5252;border-radius:50%}
 #scr:focus{outline:3px solid var(--primary);outline-offset:2px}
+
+/* 游戏模式 */
+body.landscape .app{gap:16px;padding:12px}
+body.landscape #scr{border-radius:16px}
+#game-overlay{position:absolute;pointer-events:none;z-index:3;overflow:hidden}
+#game-grid{position:absolute;inset:0;display:none;background-image:linear-gradient(to right,rgba(255,82,82,.55) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,82,82,.55) 1px,transparent 1px);background-size:10% 10%}
+#game-grid .gl{position:absolute;font-size:10px;line-height:12px;color:#fff;background:rgba(0,0,0,.55);padding:0 3px;border-radius:3px;transform:translate(-50%,0)}
+#game-crosshair{position:absolute;inset:0;display:none}
+#game-crosshair::before{content:"";position:absolute;top:0;bottom:0;left:var(--cx,50%);width:1px;background:rgba(255,82,82,.9)}
+#game-crosshair::after{content:"";position:absolute;left:0;right:0;top:var(--cy,50%);height:1px;background:rgba(255,82,82,.9)}
+#game-crosshair-label{position:absolute;font-size:11px;color:#fff;background:rgba(0,0,0,.65);padding:1px 5px;border-radius:4px;transform:translate(8px,8px);white-space:nowrap}
+#game-click-marker,#game-pick-marker{position:absolute;display:none;transform:translate(-50%,-50%);pointer-events:none}
+#game-click-marker{width:34px;height:34px;border:3px solid #ffeb3b;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+#game-click-marker.ripple{animation:game-ripple .6s ease-out}
+@keyframes game-ripple{from{width:10px;height:10px;opacity:1}to{width:52px;height:52px;opacity:.25}}
+#game-pick-marker{width:30px;height:30px;border:3px solid #69f0ae;border-radius:50%;color:#69f0ae;font-size:11px;font-weight:700;text-align:center;line-height:24px;background:rgba(0,0,0,.45);text-shadow:0 1px 2px #000}
+#game-magnifier{position:absolute;display:none;width:180px;height:180px;border:2px solid #ff5252;border-radius:50%;background:#000;box-shadow:0 4px 18px rgba(0,0,0,.5);pointer-events:none;z-index:5}
+#game-hud{position:absolute;top:8px;left:8px;display:none;background:rgba(0,0,0,.62);color:#fff;font-size:20px;font-weight:700;line-height:26px;padding:4px 12px;border-radius:10px;pointer-events:none;z-index:6}
+body.game-mode #game-hud{display:block}
+#game-perf{font-size:28px;font-weight:700;line-height:36px;margin:4px 0}
+.agent select{height:34px;border:1px solid var(--outline);border-radius:8px;background:var(--bg);color:inherit;font:inherit;padding:0 6px;max-width:100%}
+button.confirming{background:var(--error)!important;color:#fff!important}
+#keymap-list{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.km-row{display:flex;gap:4px;flex-wrap:wrap;align-items:center;background:var(--bg);border-radius:10px;padding:6px}
+.km-row input[type=text]{flex:1;min-width:52px}
+.km-row input[type=number]{width:52px}
+.km-row button{height:34px;padding:0 10px;border-radius:17px;background:var(--pc);color:var(--on-pc);font-weight:500}
+.km-head{font-size:11px;color:var(--var)}
 #snack{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);background:var(--on);color:var(--bg);padding:12px 16px;border-radius:6px;opacity:0;transition:.2s;pointer-events:none;z-index:10;max-width:92vw;text-align:center}
 #snack.show{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -120,7 +148,7 @@ button:disabled{opacity:.45;cursor:default}
 <main class="app" aria-label="vitRemote 手机远程控制">
  <div class="phone">
   <div class="col">
-   <div id="scr" data-testid="phone-screen" tabindex="0" role="img" aria-label="手机画面，未连接。直接敲键盘发送到手机，Esc 返回，Alt 加方向键移动光标"><video id="vid" muted playsinline></video><canvas id="cv"></canvas><img id="img" alt="手机画面"><div id="cursor" style="left:50%;top:50%"></div><div id="ph"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span id="phTxt">正在连接…</span></div><div id="screen-off" data-testid="screen-off"><span>手机已熄屏，可点唤醒</span><button id="btn-wake-overlay" data-testid="btn-wake-overlay" aria-label="唤醒手机屏幕">唤醒</button></div></div>
+   <div id="scr" data-testid="phone-screen" tabindex="0" role="img" aria-label="手机画面，未连接。直接敲键盘发送到手机，Esc 返回，Alt 加方向键移动光标"><video id="vid" muted playsinline></video><canvas id="cv"></canvas><img id="img" alt="手机画面"><div id="cursor" style="left:50%;top:50%"></div><div id="game-overlay" data-testid="game-overlay" aria-hidden="true"><div id="game-grid" data-testid="game-grid"></div><div id="game-crosshair" data-testid="game-crosshair"><span id="game-crosshair-label"></span></div><div id="game-pick-marker" data-testid="game-pick-marker">拾起</div><div id="game-click-marker" data-testid="game-click-marker"></div><canvas id="game-magnifier" data-testid="game-magnifier" width="180" height="180"></canvas><div id="game-hud" data-testid="game-hud">— fps · — ms</div></div><div id="ph"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span id="phTxt">正在连接…</span></div><div id="screen-off" data-testid="screen-off"><span>手机已熄屏，可点唤醒</span><button id="btn-wake-overlay" data-testid="btn-wake-overlay" aria-label="唤醒手机屏幕">唤醒</button></div></div>
    <nav class="nav" aria-label="系统导航">
     <button class="ib" id="btn-back" data-testid="btn-back" aria-label="返回" title="返回（Esc）">◀ 返回</button>
     <button class="ib" id="btn-home" data-testid="btn-home" aria-label="主页" title="主页">○ 主页</button>
@@ -140,6 +168,37 @@ button:disabled{opacity:.45;cursor:default}
   <div class="head"><h1>vitRemote</h1><span class="chip"><i id="dot"></i><span id="stt" data-testid="connection-status" aria-live="polite">未连接</span></span></div>
   <div id="update-hint" data-testid="update-hint" aria-live="polite"></div>
   <div class="seg" id="seg" data-testid="quality-select" role="group" aria-label="画质选择"><button data-q="auto" aria-label="画质自动">自动</button><button data-q="low" aria-label="画质低">低画质</button><button data-q="med" aria-label="画质中">中画质</button><button data-q="high" aria-label="画质高">高画质</button></div>
+
+  <details class="agent" id="stream-panel" data-testid="stream-panel">
+   <summary>自定义分辨率 / 帧率 / 码率</summary>
+   <p class="plain" id="stream-actual" data-testid="stream-actual" aria-live="polite">实际生效：未知（连接后显示）</p>
+   <div class="row">
+    <label>分辨率预设 <select id="stream-preset" data-testid="stream-preset" aria-label="分辨率预设，按手机比例换算">
+     <option value="">选择预设（填入宽高）</option>
+     <option value="native">原画</option><option value="1080">1080p</option>
+     <option value="720">720p</option><option value="540">540p</option><option value="360">360p</option>
+    </select></label>
+    <label><input id="stream-aspect-lock" data-testid="stream-aspect-lock" type="checkbox" checked aria-label="保持宽高比锁定"> 保持宽高比</label>
+   </div>
+   <div class="row">
+    <label>宽 <input id="stream-width" data-testid="stream-width" type="number" min="160" max="2560" step="2" placeholder="自动" aria-label="自定义宽度，160到2560"></label>
+    <label>高 <input id="stream-height" data-testid="stream-height" type="number" min="160" max="2560" step="2" placeholder="自动" aria-label="自定义高度，160到2560"></label>
+   </div>
+   <div class="row">
+    <label>帧率 <input id="stream-fps-range" data-testid="stream-fps-range" type="range" min="10" max="120" step="1" value="60" aria-label="帧率滑杆，10到120"></label>
+    <label><input id="stream-fps" data-testid="stream-fps" type="number" min="10" max="120" value="60" aria-label="帧率数字，10到120"> fps</label>
+   </div>
+   <div class="row">
+    <label>码率 <input id="stream-kbps" data-testid="stream-kbps" type="number" min="100" max="50000" step="100" value="2500" disabled aria-label="码率 kbps"> kbps</label>
+    <label><input id="stream-kbps-auto" data-testid="stream-kbps-auto" type="checkbox" checked aria-label="码率自动档"> 自动档</label>
+   </div>
+   <div class="row">
+    <button id="btn-stream-apply" data-testid="btn-stream-apply" aria-label="应用自定义分辨率帧率码率">应用</button>
+    <button id="btn-stream-reset" data-testid="btn-stream-reset" aria-label="恢复自动画质并清除自定义设置">恢复自动</button>
+   </div>
+   <p class="plain" id="stream-status" data-testid="stream-status" aria-live="polite">自定义画质：未启用（默认不下发，点「应用」后才生效并保存到本机，重连自动下发）</p>
+   <p>宽高范围 160–2560，奇数会自动对齐到偶数并提示；宽高留空表示该项自动。预设按手机比例换算（1080p 等为短边像素）。游戏预设会填入这里的参数，手动改参数后游戏档位显示「自定义」。手机端改的值会同步回输入框，你正在编辑时不覆盖。坐标始终按百分比映射，分辨率变化不影响点击位置。</p>
+  </details>
   <a id="fast" class="kb" style="display:none;text-decoration:none;color:var(--primary)"><span>切换到低延迟模式（HTTPS）</span></a>
   <button class="kb" id="kb" title="点这里用中文输入法打字" style="text-align:left"><span>中文输入：点这里打字，或直接敲键盘发送</span></button>
 
@@ -152,7 +211,9 @@ button:disabled{opacity:.45;cursor:default}
     <div><small>Root 通道</small><b id="field-root" data-testid="field-root">未知</b></div>
     <div><small>捕获模式</small><b id="field-capture" data-testid="field-capture">未知</b></div>
     <div><small>帧率 / 延迟</small><b id="field-fps" data-testid="field-fps">—</b></div>
+    <div><small>实际画质</small><b id="field-stream" data-testid="field-stream">未知</b></div>
     <div><small>音频</small><b id="field-audio" data-testid="field-audio">关</b></div>
+    <div><small>悬浮光标</small><b id="field-cursor" data-testid="field-cursor">关</b></div>
     <div><small>版本</small><b id="field-version" data-testid="field-version">未知</b></div>
     <div><small>增强 PIN</small><b id="field-strong-pin" data-testid="field-strong-pin">未知</b></div>
    </div>
@@ -167,6 +228,71 @@ button:disabled{opacity:.45;cursor:default}
   </section>
 
   <div class="card" id="info" data-testid="device-info" aria-label="设备信息"></div>
+
+
+  <details class="agent" id="game-panel" data-testid="game-panel">
+   <summary>游戏模式（棋牌 / 金铲铲类手动远程控制）</summary>
+   <p class="plain" id="game-mode" data-testid="game-mode" aria-live="polite">游戏模式：关 · 键盘映射：关（普通打字转发开）</p>
+   <div class="row">
+    <button id="btn-game-mode" data-testid="btn-game-mode" aria-label="开启或关闭游戏模式" aria-pressed="false">开启游戏模式</button>
+    <label>低延迟预设 <select id="game-preset" data-testid="game-preset" aria-label="游戏低延迟预设档位">
+     <option value="smooth">流畅优先 480宽 · 800kbps · 60fps</option>
+     <option value="balanced">均衡 720宽 · 1800kbps · 60fps</option>
+     <option value="quality">画质优先 1080宽 · 4000kbps · 60fps</option>
+     <option value="custom" disabled>自定义（手动参数）</option>
+    </select></label>
+   </div>
+   <p id="game-perf" data-testid="game-perf" aria-live="off">— fps · — ms</p>
+   <p>开启后按预设走现有 V 画质通道，并关闭界面文字自动刷新（日志本无自动刷新，游戏模式下也不会自动拉取）。横屏时画面按手机宽高比占满可用宽度，右侧面板可用右上角「状态/智能体」收起。游戏模式下主页 / 多任务 / 电源按钮需二次确认（第一次变「确认？」，3 秒内再点才执行），防误触。</p>
+   <h3>拖拽</h3>
+   <div class="row">
+    <label>拖拽模式 <select id="game-drag-mode" data-testid="game-drag-mode" aria-label="拖拽模式">
+     <option value="follow">跟手拖拽（实时触摸）</option>
+     <option value="pick">点选-点放（路径拖拽）</option>
+    </select></label>
+    <label>点放时长ms <input id="game-drag-ms" data-testid="game-drag-ms" type="number" min="80" max="5000" value="600" aria-label="点选点放拖拽时长毫秒"></label>
+   </div>
+   <p class="plain" id="game-pick-status" data-testid="game-pick-status" aria-live="polite">点选-点放：第一次点画面拾起（绿色标记），第二次点目标位置放下；Esc 或右键取消。跟手拖拽为实时按下/移动/抬起，慢拖可保持。拖拽进行时系统导航按钮禁用。</p>
+   <h3>多点触控与鼠标键</h3>
+   <p>多指是<b>录制回放、非实时跟手</b>：游戏模式下两根以上手指（或触控笔/鼠标多 pointer）同时按下时记录各指路径，全部抬起后发 multiTouch 一次回放；单指仍实时跟手。第一指已实时按下时第二指加入，会先抬起第一指的实时触摸，再从加入时刻起录制两指，避免重复执行。双指缩放请用智能体面板的 pinch 按钮或 API。</p>
+   <p>一指按住 + 另一指点击：①键盘映射里把某键设为「按住」，按住它再用鼠标点另一处（点击以 tap 指令发出）；②或右键长按一处（600ms）期间左键点另一处；③或直接两指同时操作走 multiTouch 录制回放。效果取决于手机端手势通道是否支持并发。</p>
+   <p>鼠标右键：游戏模式下 = 长按（hold 600ms）；非游戏模式保持返回。中键映射如下（保存到本机 localStorage）。</p>
+   <div class="row">
+    <label>中键映射 <select id="game-middle-action" data-testid="game-middle-action" aria-label="鼠标中键映射">
+     <option value="back">返回</option><option value="home">主页</option><option value="recents">多任务</option><option value="screenshot">截图</option><option value="long">长按</option>
+    </select></label>
+   </div>
+   <h3>精准辅助与防误触</h3>
+   <div class="row">
+    <label><input id="game-grid-toggle" data-testid="game-grid-toggle" type="checkbox" aria-label="坐标网格开关"> 坐标网格</label>
+    <label><input id="game-crosshair-toggle" data-testid="game-crosshair-toggle" type="checkbox" aria-label="十字准星开关"> 十字准星</label>
+    <label><input id="game-magnifier-toggle" data-testid="game-magnifier-toggle" type="checkbox" aria-label="放大镜开关"> 放大镜 2x</label>
+    <label><input id="game-edge-guard" data-testid="game-edge-guard" type="checkbox" aria-label="边缘手势保护开关"> 边缘保护（边缘 2% 按下忽略）</label>
+   </div>
+   <div class="row">
+    <label>鼠标灵敏度 <input id="game-sensitivity" data-testid="game-sensitivity" type="range" min="0.5" max="2" step="0.05" value="1" aria-label="鼠标灵敏度，拖拽位移倍率"></label>
+    <span id="game-sensitivity-value" data-testid="game-sensitivity-value">1.00x</span>
+   </div>
+   <p>灵敏度作用于跟手拖拽位移与摇杆半径。网格为 10% 间隔并带坐标标签；点击位置有黄色标记保留数秒；放大镜截取当前画面帧在悬停处 2x 放大（不拦截鼠标）。</p>
+   <h3>键盘映射</h3>
+   <p class="plain" id="keymap-status" data-testid="keymap-status" aria-live="polite">键盘映射：关，普通打字转发开。开启后普通打字转发停用（输入框内仍可打字编辑映射），Esc 仍返回。</p>
+   <div class="row">
+    <button id="btn-keymap-toggle" data-testid="btn-keymap-toggle" aria-label="开启或关闭键盘映射" aria-pressed="false">开启键盘映射</button>
+    <button id="btn-keymap-preset" data-testid="btn-keymap-preset" aria-label="载入通用键盘映射预设">通用预设</button>
+    <button id="btn-keymap-add" data-testid="btn-keymap-add" aria-label="添加一条键盘映射">添加映射</button>
+   </div>
+   <p class="km-head">每行：按键（如 w、space、shift；摇杆填 wasd 或 arrows）· 类型（点按/按住/摇杆）· 坐标 X% / Y% · 半径%（摇杆用）。点「拾取坐标」后点画面填坐标。方案只存映射到 localStorage，不存 PIN。</p>
+   <div id="keymap-list" data-testid="keymap-list" aria-label="键盘映射列表"></div>
+   <div class="row">
+    <button id="btn-keymap-export" data-testid="btn-keymap-export" aria-label="导出键盘映射 JSON 文件">导出 JSON</button>
+    <button id="btn-keymap-copy" data-testid="btn-keymap-copy" aria-label="复制键盘映射 JSON">复制 JSON</button>
+    <label>导入文件 <input id="keymap-import-file" data-testid="keymap-import-file" type="file" accept=".json,application/json" aria-label="导入键盘映射 JSON 文件"></label>
+   </div>
+   <textarea id="keymap-import-text" data-testid="keymap-import-text" placeholder="粘贴键盘映射 JSON 后点「导入粘贴」，导出/复制也会把 JSON 填到这里" aria-label="键盘映射 JSON 文本"></textarea>
+   <div class="row"><button id="btn-keymap-import" data-testid="btn-keymap-import" aria-label="导入粘贴的键盘映射 JSON">导入粘贴</button></div>
+   <p class="plain" id="keymap-io-status" data-testid="keymap-io-status" aria-live="polite">映射导入导出：未操作</p>
+   <p>摇杆：WASD / 方向键合成方向，按下在中心落指、移动到方向偏移，全部松开回中心抬起。按住：按下保持触摸、松开抬起（无实时触摸通道时退化为 hold 指令，松开不能提前结束）。同一时刻只有一条实时触摸，摇杆与按住不要同时用。</p>
+  </details>
 
   <details class="agent" id="agent-panel" data-testid="agent-panel">
    <summary>智能体控制（调试）</summary>
@@ -217,6 +343,11 @@ button:disabled{opacity:.45;cursor:default}
     <label><input id="audio-mute" data-testid="audio-mute" type="checkbox" aria-label="音频静音"> 静音</label>
    </div>
    <p class="plain" id="audio-status" data-testid="audio-status" aria-live="polite">音频：关（默认关，点开关开启）</p>
+   <h3>手机悬浮光标</h3>
+   <div class="row">
+    <button id="btn-cursor-toggle" data-testid="btn-cursor-toggle" aria-label="开启或关闭手机悬浮光标" aria-pressed="false">悬浮光标：关</button>
+   </div>
+   <p class="plain" id="cursor-status" data-testid="cursor-status" aria-live="polite">悬浮光标：关（默认关；开启后鼠标在画面上移动时，手机端光标跟随，按下 / 拖拽 / 离开画面同步状态；不开启不发送）</p>
    <h3>上传文件到手机</h3>
    <p>仅增强 PIN 模式可上传，单文件上限 200MB。</p>
    <div class="row">
@@ -234,7 +365,8 @@ button:disabled{opacity:.45;cursor:default}
    <details>
     <summary>JS API 用法（window.vitRemote）</summary>
     <p>坐标都是百分比 0–100。除 state() 同步返回外，其余都返回 Promise，resolve 为服务端 ack：{ok, m 中文说明, ch 通道, data}；失败也 resolve（ok=false），不抛异常（screenshot 失败除外）。先看 <code>vitRemote.state()</code> 判断是否已连接，state 不含 PIN。</p>
-    <pre>vitRemote.state()               // 连接/屏幕/锁屏/前台/Root/画质/版本/是否有新版等（不含 PIN）
+    <pre>vitRemote.state()               // 连接/屏幕/锁屏/前台/Root/画质/版本/悬浮光标 cursorOn/是否有新版等（不含 PIN）
+await vitRemote.cursor(true)    // 手机悬浮光标开（默认关），cursor(false) 关；开启后鼠标在画面区移动跟随
 await vitRemote.tap(50, 50)     // 点击
 await vitRemote.longPress(50, 50, 600)
 await vitRemote.drag(50, 70, 50, 30, 400)
@@ -253,6 +385,12 @@ await vitRemote.clipboardGet()  // ack.data.text
 await vitRemote.clipboardSet('要复制的文字')
 await vitRemote.wake()
 await vitRemote.refreshLog()
+await vitRemote.streamSet({width:720,height:1560,fps:60,kbps:0}) // 自定义画质，kbps=0 自动，ack.data 为实际生效值
+await vitRemote.dragPath([[20,70],[35,55],[50,40]], 600) // 路径拖拽，点为百分比
+await vitRemote.multiTouch([{points:[[30,70],[30,40]],ms:400,delay:0},{points:[[70,70],[70,40]],ms:400,delay:0}])
+await vitRemote.hold(50, 50, 600)   // 按住
+vitRemote.keymapState()             // 同步：映射开关/方案/游戏模式/预设/拖拽模式
+await vitRemote.batch([{a:'dragPath',points:[[20,70],[50,40]],ms:600},{a:'hold',x:50,y:50,ms:600},{a:'multiTouch',fingers:[{points:[[30,70],[30,40]],ms:400}]},{a:'keymapState'}])
 await vitRemote.batch([{a:'tapText',s:'设置'},{a:'wait',ms:500},{a:'tap',x:50,y:50}])
                                 // 顺序执行，返回每步 ack 数组；坐标百分比</pre>
    </details>
@@ -297,6 +435,14 @@ const vid=$('vid'),img=$('img'),scr=$('scr'),cv=$('cv'),cx=cv.getContext('2d');
 let ws,retry=0,timer,info={},q=localStorage.q||'auto',sent='',frames=0,bytes=0,lastJpg=null;
 let lastError='',lastAck=null,lastFps=0,lastKbps=0,lastLatency=null,lastFrameAt=0;
 let snackErrAt=0;
+/* 游戏模式状态（先声明，stream/键盘等早期代码要引用；映射方案在游戏模块加载） */
+const lsGet=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}};
+let gameMode=false,keymapOn=false;
+let gamePreset=['smooth','balanced','quality'].includes(lsGet('vitGamePreset',''))?lsGet('vitGamePreset',''):'smooth';
+let gameDragMode=lsGet('vitGameDragMode','follow')=='pick'?'pick':'follow';
+let gameSensitivity=Math.min(2,Math.max(.5,parseFloat(lsGet('vitGameSensitivity','1'))||1));
+let streamCustom=null,streamDirty=false,streamPaused=false,streamCustomSent=false,lastInfoSetSig='';
+let middleAction=['back','home','recents','screenshot','long'].includes(lsGet('vitMiddleAction',''))?lsGet('vitMiddleAction',''):'back';
 const snack=m=>{const s=$('snack');s.textContent=m;s.classList.add('show');clearTimeout(s._h);s._h=setTimeout(()=>s.classList.remove('show'),2500)};
 const send=m=>{if(ws&&ws.readyState==1)ws.send(m)};
 const isConnected=()=>!!(authed&&ws&&ws.readyState==1);
@@ -308,7 +454,7 @@ function updateMainStatus(){$('main-status').textContent=$('stt').textContent+' 
    服务端回 {"t":"ack","id":..,"ok":bool,"m":"中文","ch":"无障碍|Root|系统","data":{}}。
    sendCmd 永远 resolve 一个 ack 对象（失败 ok=false），不 reject、不排队。 */
 let cmdSeq=0;const pending=new Map();
-const ACT_CN={tap:'点击',long:'长按',drag:'拖拽',swipe:'滑动',pinch:'双指缩放',global:'系统键',volume:'音量',power:'电源',wake:'唤醒',text:'发送文本',backspace:'退格',enter:'回车',key:'按键',combo:'组合键',ui:'读取界面',find:'查找文字',tapText:'按文字点击',waitText:'等待文字',scrollText:'滚动查找',clipGet:'读取剪贴板',clipSet:'写入剪贴板',shot:'截图',audio:'音频开关',keyframe:'请求关键帧',openUpload:'打开上传文件',diag:'诊断日志',info:'刷新状态',wait:'等待'};
+const ACT_CN={tap:'点击',long:'长按',drag:'拖拽',swipe:'滑动',pinch:'双指缩放',global:'系统键',volume:'音量',power:'电源',wake:'唤醒',text:'发送文本',backspace:'退格',enter:'回车',key:'按键',combo:'组合键',ui:'读取界面',find:'查找文字',tapText:'按文字点击',waitText:'等待文字',scrollText:'滚动查找',clipGet:'读取剪贴板',clipSet:'写入剪贴板',shot:'截图',audio:'音频开关',cursor:'悬浮光标开关',keyframe:'请求关键帧',openUpload:'打开上传文件',diag:'诊断日志',info:'刷新状态',wait:'等待',dragPath:'路径拖拽',multiTouch:'多指触控',hold:'按住',streamSet:'画质设置'};
 function showAck(ack,action){
  lastAck=ack;
  const name=ACT_CN[action]||action||'指令';
@@ -325,6 +471,8 @@ function sendCmd(action,params){
  if(action=='waitText')timeout=(params.timeoutMs||10000)+5000;
  if(action=='scrollText')timeout=Math.min(90000,(params.max||10)*4000+10000);
  if(action=='shot')timeout=Math.max(timeout,20000);
+ if(action=='dragPath'||action=='hold')timeout=Math.max(timeout,(params.ms||600)+10000);
+ if(action=='multiTouch')timeout=Math.max(timeout,Math.max(0,...(params.fingers||[]).map(f=>(f.ms||0)+(f.delay||0)))+10000);
  const body={id,a:action};
  for(const k in params)if(k!='_timeoutMs'&&params[k]!==undefined)body[k]=params[k];
  return new Promise(resolve=>{
@@ -509,6 +657,106 @@ async function toggleAudio(){
  else setAudioUI(audioOn,'音频：操作失败，'+(ack.m||'手机未回应')+'（开关已回滚）');
 }
 $('btn-audio-toggle').addEventListener('click',toggleAudio);
+
+/* ================= 手机悬浮光标（默认关） =================
+   开关走 J 指令 cursor{show} 等 ack；跟随走单字符 C:x,y,state（坐标 0..10000，
+   state 0=移动 1=按下 2=长按/拖拽 3=隐藏），普通 send 不等 ack、不阻塞控制。
+   关闭时零额外发送；坐标复用 letterbox pos()，横屏/黑边换算与点击一致。 */
+let cursorOn=false,cursorTogglePending=false,cursorGraceUntil=0;
+let cursorInside=false,cursorMouseDown=false,cursorLastClient=null;
+let cursorPendingPos=null,cursorSendTimer=0,cursorLastSentAt=0,cursorLastSentMsg='';
+function cancelCursorPending(){clearTimeout(cursorSendTimer);cursorSendTimer=0;cursorPendingPos=null}
+function sendCursorNow(x,y,state){
+ if(!cursorOn||!isConnected())return;
+ const msg=`C:${x},${y},${state}`;
+ if(msg==cursorLastSentMsg)return; // 同坐标同状态不重复发
+ cursorLastSentMsg=msg;cursorLastSentAt=Date.now();send(msg);
+}
+function queueCursor(x,y,state){ // 移动/拖拽节流：首发立即，之后 50ms 内只保留最新坐标合并发送
+ if(!cursorOn||!isConnected())return;
+ const wait=50-(Date.now()-cursorLastSentAt);
+ if(wait<=0){cancelCursorPending();sendCursorNow(x,y,state);return}
+ cursorPendingPos=[x,y,state];
+ if(!cursorSendTimer)cursorSendTimer=setTimeout(()=>{cursorSendTimer=0;
+  const p=cursorPendingPos;cursorPendingPos=null;
+  if(p)sendCursorNow(p[0],p[1],p[2])},wait);
+}
+function sendCursorImmediate(x,y,state){ // 按下/抬起/隐藏是状态跳变，不等节流窗口
+ cancelCursorPending();sendCursorNow(x,y,state);
+}
+function setCursorUI(on,note){
+ const changed=!!on!=cursorOn;
+ cursorOn=!!on;
+ if(changed)cursorLastSentMsg=''; // 开关变化后允许同坐标重发，手机端重新对齐
+ if(!cursorOn){cancelCursorPending();cursorMouseDown=false}
+ $('btn-cursor-toggle').textContent='悬浮光标：'+(cursorOn?'开':'关');
+ $('btn-cursor-toggle').setAttribute('aria-pressed',cursorOn);
+ $('field-cursor').textContent=cursorOn?'开':'关';
+ $('cursor-status').textContent=note||(cursorOn
+  ?'悬浮光标：开，鼠标在画面上移动时手机端光标跟随'
+  :'悬浮光标：关（默认关；开启后鼠标在画面上移动时，手机端光标跟随，按下 / 拖拽 / 离开画面同步状态；不开启不发送）');
+ // 开启时鼠标已停在画面内：立即补发当前位置，不必等下一次移动
+ if(cursorOn&&cursorInside&&cursorLastClient){
+  const p=pos({clientX:cursorLastClient[0],clientY:cursorLastClient[1]});
+  queueCursor(p[0],p[1],cursorMouseDown?2:0);
+ }
+}
+async function requestCursorShow(show){
+ show=!!show;
+ if(cursorTogglePending)
+  return{t:'ack',id:0,ok:false,m:'悬浮光标开关操作进行中，稍后再试',ch:'',data:{cursorOn}};
+ cursorTogglePending=true;
+ try{
+  const ack=await sendCmd('cursor',{show});
+  if(ack.ok){
+   const d=ack.data||{};
+   const actual=d.cursorOn!=null?!!d.cursorOn:d.show!=null?!!d.show:d.on!=null?!!d.on:show;
+   cursorGraceUntil=Date.now()+6000; // 宽限期内旧 info 不覆盖刚操作的结果（同音频开关）
+   ack.data=Object.assign({},d,{cursorOn:actual});
+   setCursorUI(actual,actual!=show
+    ?'悬浮光标：手机端当前为'+(actual?'开':'关')+'（与请求不一致，已按手机端状态显示）':undefined);
+  }else setCursorUI(cursorOn,'悬浮光标：操作失败，'+(ack.m||'手机未回应')+'（开关已回滚）');
+  return ack;
+ }finally{cursorTogglePending=false}
+}
+$('btn-cursor-toggle').addEventListener('click',()=>requestCursorShow(!cursorOn));
+function stopCursorFollow(){ // 断开连接：停止发送并清待发，开关状态留待重连后 info 同步
+ cancelCursorPending();cursorInside=false;cursorMouseDown=false;cursorLastSentMsg='';
+ if(cursorOn)$('cursor-status').textContent='悬浮光标：开（连接已断开，已停止跟随，重连后按手机端状态同步）';
+}
+/* 跟随只认鼠标（触摸/笔不触发）；pos() 在下方触摸模块定义，事件触发时已就绪。
+   关闭/未连接时只记鼠标位置（供开启时补发），不换算坐标、不发送。 */
+scr.addEventListener('pointermove',e=>{
+ if(e.pointerType!='mouse')return;
+ cursorInside=true;cursorLastClient=[e.clientX,e.clientY];
+ if(!cursorOn||!isConnected())return;
+ const p=pos(e);
+ queueCursor(p[0],p[1],(e.buttons&1)?2:0); // 左键按住移动=拖拽，否则普通移动
+});
+scr.addEventListener('pointerdown',e=>{
+ if(e.pointerType!='mouse'||e.button!=0||e.target.closest('button'))return;
+ cursorInside=true;cursorMouseDown=true;cursorLastClient=[e.clientX,e.clientY];
+ if(!cursorOn||!isConnected())return;
+ const p=pos(e);sendCursorImmediate(p[0],p[1],1);
+});
+scr.addEventListener('pointerup',e=>{
+ if(e.pointerType!='mouse'||e.button!=0||e.target.closest('button'))return;
+ cursorMouseDown=false;cursorLastClient=[e.clientX,e.clientY];
+ if(!cursorOn||!isConnected())return;
+ const p=pos(e);sendCursorImmediate(p[0],p[1],0);
+});
+scr.addEventListener('pointercancel',e=>{
+ if(e.pointerType!='mouse')return;
+ cursorMouseDown=false;cursorLastClient=[e.clientX,e.clientY];
+ if(!cursorOn||!isConnected())return;
+ const p=pos(e);sendCursorImmediate(p[0],p[1],3);
+});
+scr.addEventListener('pointerleave',e=>{
+ if(e.pointerType!='mouse')return;
+ cursorInside=false;cursorMouseDown=false;cursorLastClient=[e.clientX,e.clientY];
+ if(!cursorOn||!isConnected())return;
+ const p=pos(e);sendCursorImmediate(p[0],p[1],3); // 离开画面隐藏
+});
 function onAudioPcm(d){
  if(!audioOn||!actx)return;
  const raw=d.slice(1); // 拷贝使 byteOffset 对齐
@@ -580,6 +828,7 @@ function connect(){
  ws.onclose=()=>{if(gen!=connGen)return;const wasAuthed=authed;authed=false;setSt(0);clearInterval(timer);
   failAllPending('连接已断开，指令未完成');
   if(audioOn)setAudioUI(false,'音频：连接断开，已关闭');
+  stopCursorFollow();
   if(authFailed){setStatus('未连接');$('login').style.display='flex';return}
   const delay=Math.min(10000,600*Math.pow(2,Math.min(retry,4)));retry++;
   $('phTxt').textContent=`连接已断开，${Math.round(delay/100)/10} 秒后自动重连…`;
@@ -597,7 +846,7 @@ function connect(){
   let m;try{m=JSON.parse(e.data)}catch(err){return}
   if(m.t=='auth'){
    if(m.ok){authed=true;authFailed=false;retry=0;
-    $('login').style.display='none';$('lerr').textContent='';setSt(1);sent='';send('g');stream();requestKeyframe('重连');
+    $('login').style.display='none';$('lerr').textContent='';setSt(1);sent='';send('g');stream();maybeSendSavedStream();requestKeyframe('重连');
     clearInterval(timer);timer=setInterval(()=>{
      if(gen!=connGen)return;
      if(Date.now()-lastMsg>15000){snack('连接无响应，正在重连…');try{ws.close()}catch(e){}return}
@@ -630,21 +879,28 @@ function setSt(on){
 
 /* ================= Quality ================= */
 const Q={low:[480,1000,60],med:[720,2500,60],high:[1080,5000,60]};
+const GAME_PRESETS={smooth:[480,800,60],balanced:[720,1800,60],quality:[1080,4000,60]}; // [宽,码率kbps,帧率]，复用 V 通道
 function stream(){
+ if(streamCustom&&!document.hidden){
+  if(streamPaused){streamPaused=false;sendStreamSet(streamCustom,'回到前台恢复自定义画质')}
+  return; // 自定义画质生效中，不用 V 通道覆盖
+ }
  let p;
- if(document.hidden)p=[0,0,0];
+ if(document.hidden){p=[0,0,0];if(streamCustom)streamPaused=true}
+ else if(gameMode)p=GAME_PRESETS[gamePreset]||GAME_PRESETS.smooth;
  else if(q=='auto')p=[480,1500,60];
  else p=Q[q];
  const s='V:'+p.join(',');if(s!=sent){sent=s;send(s);if(authed&&!document.hidden)requestKeyframe('切画质')}
 }
-function setQ(v){q=v;localStorage.q=v;document.querySelectorAll('#seg button').forEach(b=>{b.classList.toggle('on',b.dataset.q==q);b.setAttribute('aria-pressed',b.dataset.q==q)});stream()}
-document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>setQ(b.dataset.q));setQ(q);
+function setQ(v,user){if(user&&streamCustom)clearStreamCustom('已切回画质档位，自定义画质已清除');q=v;localStorage.q=v;document.querySelectorAll('#seg button').forEach(b=>{b.classList.toggle('on',b.dataset.q==q);b.setAttribute('aria-pressed',b.dataset.q==q)});stream()}
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>setQ(b.dataset.q,true));setQ(q);
 addEventListener('resize',()=>{clearTimeout(stream._t);stream._t=setTimeout(stream,300)});
 document.addEventListener('visibilitychange',()=>{stream();if(!document.hidden)requestKeyframe('回到前台')});
 setInterval(()=>{
  lastFps=frames;lastKbps=Math.round(bytes/1024);lastLatency=latN?Math.round(latSum/latN):null;
  if(showMode.m)$('stat').textContent=frames?`${frames} fps · ${lastKbps} KB/s`+(lastLatency!=null?` · ${lastLatency} ms`:''):'已连接 · 静止画面';
  $('field-fps').textContent=(frames?frames+' fps':'静止')+(lastLatency!=null?' · '+lastLatency+' ms':'');
+ updateGamePerf();layoutOverlay();
  frames=0;bytes=0;latSum=latN=0;
 },1000);
 
@@ -659,43 +915,200 @@ applyPanel();
 
 /* ================= Touch / 拖拽 / 滚轮 ================= */
 const cur=()=>showMode.m=='jpeg'?img:showMode.m=='canvas'?cv:vid;
+function frameSize(){
+ const el=cur();
+ let nw=el.videoWidth||el.naturalWidth||el.width||0,nh=el.videoHeight||el.naturalHeight||el.height||0;
+ if(!showMode.m&&info.w&&info.h){nw=info.w;nh=info.h} // 未出帧时用手机尺寸，避免 canvas 默认 300x150 误导比例
+ if(!nw||!nh){nw=info.w||9;nh=info.h||19.5}
+ return[nw,nh];
+}
+/* letterbox 映射：画面以 object-fit:contain 显示在 #scr 内，
+   先算实际显示矩形（居中、等比缩放），再把点击换算成画面内 0..10000。
+   横竖屏、黑边多少都走同一公式；覆盖层也按同一矩形定位，网格/标记与坐标一致。 */
+function overlayRect(){
+ const r=scr.getBoundingClientRect(),[nw,nh]=frameSize(),
+  sc=Math.min(r.width/nw,r.height/nh),w=nw*sc,h=nh*sc;
+ return{left:(r.width-w)/2,top:(r.height-h)/2,width:w,height:h,scr:r,nw,nh};
+}
 function pos(e){
- const el=cur(),nw=el.videoWidth||el.naturalWidth||el.width||1,nh=el.videoHeight||el.naturalHeight||el.height||1,r=scr.getBoundingClientRect(),
-  s=Math.min(r.width/nw,r.height/nh),w=nw*s,h=nh*s,l=r.left+(r.width-w)/2,t=r.top+(r.height-h)/2;
- return[Math.round(Math.min(1,Math.max(0,(e.clientX-l)/w))*1e4),Math.round(Math.min(1,Math.max(0,(e.clientY-t)/h))*1e4),e.clientX,e.clientY]}
-let down=null,mv=null,moveRaf=0;
+ const o=overlayRect(),w=o.width||1,h=o.height||1;
+ return[Math.round(Math.min(1,Math.max(0,(e.clientX-o.scr.left-o.left)/w))*1e4),
+        Math.round(Math.min(1,Math.max(0,(e.clientY-o.scr.top-o.top)/h))*1e4),e.clientX,e.clientY]}
+function layoutOverlay(){
+ const o=overlayRect(),el=$('game-overlay');
+ el.style.left=o.left+'px';el.style.top=o.top+'px';
+ el.style.width=o.width+'px';el.style.height=o.height+'px';
+ if(info.w&&info.h){scr.style.aspectRatio=info.w+'/'+info.h;scr.style.setProperty('--ar',info.w/info.h);
+  document.body.classList.toggle('landscape',info.w>info.h)}
+ positionCursor();
+}
+function positionCursor(){
+ const o=overlayRect(),c=$('cursor');
+ if(!o.scr.width||!o.scr.height)return;
+ c.style.left=((o.left+cursorX/100*o.width)/o.scr.width*100)+'%';
+ c.style.top=((o.top+cursorY/100*o.height)/o.scr.height*100)+'%';
+}
+let pointers=new Map(),primaryId=null,mv=null,moveRaf=0,multiSession=null,pickStart=null,pickingIndex=-1,hoverPct=null;
+function setDraggingUI(on){
+ for(const id of['btn-back','btn-home','btn-recents','pw','vu','vd','btn-screenshot'])$(id).disabled=on;
+}
+function markClick(pctPos){
+ const m=$('game-click-marker');
+ m.style.left=pctPos[0]+'%';m.style.top=pctPos[1]+'%';m.style.display='block';
+ m.classList.remove('ripple');void m.offsetWidth;m.classList.add('ripple');
+ clearTimeout(m._h);m._h=setTimeout(()=>m.style.display='none',3000);
+}
+function updateHover(e,pctPos){
+ hoverPct=pctPos;
+ const ch=$('game-crosshair');
+ if($('game-crosshair-toggle').checked){
+  ch.style.display='block';
+  ch.style.setProperty('--cx',pctPos[0]+'%');ch.style.setProperty('--cy',pctPos[1]+'%');
+  const lb=$('game-crosshair-label');
+  lb.style.left=pctPos[0]+'%';lb.style.top=pctPos[1]+'%';
+  lb.textContent=Math.round(pctPos[0])+'%, '+Math.round(pctPos[1])+'%';
+ }else ch.style.display='none';
+ drawMagnifier(e,pctPos);
+}
+function sensPct(start,raw){
+ return[clampPct(start[0]+(raw[0]-start[0])*gameSensitivity),
+        clampPct(start[1]+(raw[1]-start[1])*gameSensitivity)];
+}
+function pushPath(rec,pctPos,force){
+ const pt=[pct(pctPos[0]),pct(pctPos[1])],last=rec.path[rec.path.length-1];
+ if(!force&&last&&Math.abs(last[0]-pt[0])<20&&Math.abs(last[1]-pt[1])<20)return; // 0.2% 内不采样
+ if(rec.path.length<300)rec.path.push(pt);
+ else if(force)rec.path[rec.path.length-1]=pt;
+}
+function interpPoints(from,to,n){
+ const pts=[];
+ for(let i=0;i<n;i++){const t=i/(n-1),e=t*t*(3-2*t); // smoothstep，起止慢、中间快，像人手拖
+  pts.push([pct(from[0]+(to[0]-from[0])*e),pct(from[1]+(to[1]-from[1])*e)])}
+ return pts;
+}
+function cancelPick(msg){
+ pickStart=null;$('game-pick-marker').style.display='none';
+ $('game-pick-status').textContent=msg||'点选-点放：已取消。第一次点画面拾起，第二次点目标位置放下。';
+}
+function handlePickClick(pctPos){
+ setCursor(pctPos[0],pctPos[1]);markClick(pctPos);
+ if(!pickStart){
+  pickStart=pctPos;
+  const m=$('game-pick-marker');
+  m.style.left=pctPos[0]+'%';m.style.top=pctPos[1]+'%';m.style.display='block';
+  $('game-pick-status').textContent=`已拾起 ${Math.round(pctPos[0])}%, ${Math.round(pctPos[1])}%，再点目标位置放下，Esc 或右键取消。`;
+  return;
+ }
+ const from=pickStart,ms=Math.min(5000,Math.max(80,+$('game-drag-ms').value||600));
+ pickStart=null;$('game-pick-marker').style.display='none';
+ $('game-pick-status').textContent=`放下：${Math.round(from[0])}%,${Math.round(from[1])}% → ${Math.round(pctPos[0])}%,${Math.round(pctPos[1])}%，${ms}ms 路径拖拽已发送。`;
+ sendCmd('dragPath',{points:interpPoints(from,pctPos,16),ms});
+}
+function newRec(e,pctPos){
+ return{id:e.pointerId,start:pctPos,last:pctPos,client:[e.clientX,e.clientY],
+  t0:performance.now(),path:[[pct(pctPos[0]),pct(pctPos[1])]],sentDown:false,multi:false,tapOnly:false,delay:0,ms:0};
+}
+function joinMulti(e,pctPos){
+ if(!multiSession){
+  multiSession={t0:performance.now(),fingers:new Map(),cancelled:false};
+  for(const rec of pointers.values()){
+   if(rec.sentDown){ // 第一指已实时跟手：先抬起，从加入时刻起录制，避免回放重复执行已走路段
+    send(`u:${pct(rec.last[0])},${pct(rec.last[1])}`);rec.sentDown=false;
+    rec.path=[[pct(rec.last[0]),pct(rec.last[1])]];rec.t0=performance.now();rec.delay=0;
+   }else rec.delay=0; // 无实时通道时保留第一指完整路径
+   rec.multi=true;multiSession.fingers.set(rec.id,rec);
+  }
+  snack('多指录制中：全部抬起后回放（非实时跟手）');
+ }
+ const rec=newRec(e,pctPos);
+ rec.multi=true;rec.delay=performance.now()-multiSession.t0;
+ pointers.set(e.pointerId,rec);multiSession.fingers.set(rec.id,rec);
+ setCursor(pctPos[0],pctPos[1]);markClick(pctPos);setDraggingUI(true);
+}
 scr.addEventListener('pointerdown',e=>{
- if(e.button||e.target.closest('button'))return;
- e.preventDefault();scr.focus();scr.setPointerCapture(e.pointerId);
- const p=pos(e);down=[...p,performance.now()];setCursor(p[0]/100,p[1]/100);
- if(info.touch)send(`d:${p[0]},${p[1]}`); // 有实时触摸通道时立即按下，手机自行判点击/长按/拖拽
+ if(e.target.closest('button'))return;
+ const p=pos(e),pctPos=[p[0]/100,p[1]/100];
+ updateHover(e,pctPos);
+ if(e.button==2){ // 右键：游戏模式长按；点选待放时取消
+  e.preventDefault();
+  if(pickStart){cancelPick();return}
+  if(gameMode){setCursor(pctPos[0],pctPos[1]);markClick(pctPos);
+   sendCmd('hold',{x:p[0],y:p[1],ms:600})}
+  return;
+ }
+ if(e.button==1){e.preventDefault();doMiddleAction(pctPos);return}
+ if(e.button!=0)return;
+ e.preventDefault();scr.focus();
+ if(pickingIndex>=0){fillPickedCoord(pctPos);return}
+ if(gameMode&&$('game-edge-guard').checked&&
+    (pctPos[0]<2||pctPos[0]>98||pctPos[1]<2||pctPos[1]>98)){
+  snack('边缘保护：边缘 2% 内按下已忽略（可在游戏面板关）');return;
+ }
+ if(gameMode&&gameDragMode=='pick'){handlePickClick(pctPos);return}
+ try{scr.setPointerCapture(e.pointerId)}catch(err){}
+ if(pointers.size>=1){
+  if(gameMode)joinMulti(e,pctPos); // 非游戏模式忽略额外手指，保持原单指行为
+  return;
+ }
+ const rec=newRec(e,pctPos);
+ pointers.set(e.pointerId,rec);primaryId=e.pointerId;
+ setCursor(pctPos[0],pctPos[1]);markClick(pctPos);setDraggingUI(true);
+ if(realtimeKeyBusy()){ // 键盘按住/摇杆占着实时触摸：这一指以 tap 指令点击，实现按住+点击组合
+  rec.tapOnly=true;sendCmd('tap',{x:p[0],y:p[1]});return;
+ }
+ if(info.touch){send(`d:${p[0]},${p[1]}`);rec.sentDown=true} // 实时触摸立即按下，手机判点击/长按/拖拽
 });
 scr.addEventListener('pointermove',e=>{
- if(!down||!info.touch)return;
- mv=pos(e);
- if(moveRaf)return; // rAF 合并 move，一帧最多发一次
- moveRaf=requestAnimationFrame(()=>{moveRaf=0;if(down&&mv)send(`m:${mv[0]},${mv[1]}`)});
+ const p=pos(e),pctPos=[p[0]/100,p[1]/100];
+ updateHover(e,pctPos);
+ const rec=pointers.get(e.pointerId);
+ if(!rec)return;
+ const eff=rec.multi?pctPos:sensPct(rec.start,pctPos); // 灵敏度只作用跟手单指
+ rec.last=eff;pushPath(rec,eff);
+ if(rec.multi||rec.tapOnly||!rec.sentDown)return;
+ mv=eff;
+ if(moveRaf)return; // rAF 合并 move，一帧最多发一次，慢拖保持不丢抬起
+ moveRaf=requestAnimationFrame(()=>{moveRaf=0;
+  if(mv&&pointers.has(primaryId))send(`m:${pct(mv[0])},${pct(mv[1])}`)});
 });
 function endPointer(e,cancelled){
- if(!down)return;
- const p=pos(e),dt=Math.round(performance.now()-down[4]),
-  movedPx=Math.hypot(p[2]-down[2],p[3]-down[3]);
- if(info.touch){
+ const rec=pointers.get(e.pointerId);
+ if(!rec)return;
+ pointers.delete(e.pointerId);
+ const p=pos(e),raw=[p[0]/100,p[1]/100],
+  eff=rec.multi?raw:sensPct(rec.start,raw),
+  dt=Math.round(performance.now()-rec.t0),
+  movedPx=Math.hypot(e.clientX-rec.client[0],e.clientY-rec.client[1]);
+ rec.last=eff;pushPath(rec,eff,true);rec.ms=Math.max(50,dt);
+ if(rec.multi){
+  if(cancelled&&multiSession)multiSession.cancelled=true;
+  if(pointers.size==0&&multiSession){
+   const sess=multiSession;multiSession=null;
+   const fingers=[...sess.fingers.values()].map(f=>({points:f.path,ms:Math.round(f.ms),delay:Math.round(f.delay||0)}));
+   if(sess.cancelled)snack('多指触摸已取消，未回放');
+   else if(fingers.length>=2)sendCmd('multiTouch',{fingers});
+  }
+ }else if(rec.tapOnly){
+  // 已以 tap 发出
+ }else if(rec.sentDown){
   if(moveRaf){cancelAnimationFrame(moveRaf);moveRaf=0}
-  send(`u:${p[0]},${p[1]}`);
+  send(`u:${pct(eff[0])},${pct(eff[1])}`);
   const kind=cancelled?'触摸取消':movedPx>8?'拖拽':dt>450?'长按':'点击';
   $('last-ack').textContent=`最近指令结果：${kind} 已发送（实时触摸，${dt} ms）`;
  }else if(!cancelled){
   // 无实时触摸：位移阈值内算点击，短按 tap、长按 long，超出算拖拽
   if(movedPx<=8){
-   if(dt>450)sendCmd('long',{x:down[0],y:down[1],ms:dt});
-   else sendCmd('tap',{x:down[0],y:down[1]});
-  }else sendCmd('drag',{x1:down[0],y1:down[1],x2:p[0],y2:p[1],ms:Math.min(3000,Math.max(80,dt))});
+   if(dt>450)sendCmd('long',{x:pct(rec.start[0]),y:pct(rec.start[1]),ms:dt});
+   else sendCmd('tap',{x:pct(rec.start[0]),y:pct(rec.start[1])});
+  }else sendCmd('drag',{x1:pct(rec.start[0]),y1:pct(rec.start[1]),x2:pct(eff[0]),y2:pct(eff[1]),ms:Math.min(3000,Math.max(80,dt))});
  }
- down=null;mv=null;
+ if(pointers.size==0){primaryId=null;mv=null;setDraggingUI(false)}
 }
 scr.addEventListener('pointerup',e=>endPointer(e,false));
 scr.addEventListener('pointercancel',e=>endPointer(e,true));
+scr.addEventListener('pointerleave',()=>{
+ hoverPct=null;$('game-crosshair').style.display='none';$('game-magnifier').style.display='none';
+});
 let wheelAccX=0,wheelAccY=0,wheelTimer=0,wheelPos=null;
 function flushWheel(){
  wheelTimer=0;
@@ -710,18 +1123,24 @@ function flushWheel(){
 }
 scr.addEventListener('wheel',e=>{
  e.preventDefault();
+ if(pointers.size)return; // 拖拽中滚轮不误触
  const unit=e.deltaMode==1?16:e.deltaMode==2?400:1;
  if(e.shiftKey&&!e.deltaX)wheelAccX+=e.deltaY*unit;else{wheelAccX+=e.deltaX*unit;wheelAccY+=e.deltaY*unit}
  wheelPos=pos(e);
  if(Math.abs(wheelAccX)>320||Math.abs(wheelAccY)>320){clearTimeout(wheelTimer);flushWheel()}
  else{clearTimeout(wheelTimer);wheelTimer=setTimeout(flushWheel,90)} // 节流合并
 },{passive:false});
-scr.addEventListener('contextmenu',e=>{e.preventDefault();sendCmd('global',{name:'back'})});
+scr.addEventListener('contextmenu',e=>{
+ e.preventDefault();
+ if(pickStart){cancelPick();return}
+ if(!gameMode)sendCmd('global',{name:'back'}); // 游戏模式右键已在 pointerdown 发长按，这里不重复
+});
+scr.addEventListener('auxclick',e=>e.preventDefault()); // 中键已在 pointerdown 处理
 
 /* ================= 系统键 / 电源 / 音量 ================= */
-$('btn-back').addEventListener('click',()=>sendCmd('global',{name:'back'}));
-$('btn-home').addEventListener('click',()=>sendCmd('global',{name:'home'}));
-$('btn-recents').addEventListener('click',()=>sendCmd('global',{name:'recents'}));
+$('btn-back').addEventListener('click',()=>{if(!pointers.size)sendCmd('global',{name:'back'})});
+$('btn-home').addEventListener('click',()=>{if(!pointers.size&&confirmGate('btn-home'))sendCmd('global',{name:'home'})});
+$('btn-recents').addEventListener('click',()=>{if(!pointers.size&&confirmGate('btn-recents'))sendCmd('global',{name:'recents'})});
 $('btn-wake').addEventListener('click',()=>sendCmd('wake'));
 $('btn-wake-overlay').addEventListener('pointerdown',e=>e.stopPropagation());
 $('btn-wake-overlay').addEventListener('click',e=>{e.stopPropagation();sendCmd('wake')});
@@ -735,7 +1154,7 @@ $('btn-info-refresh').addEventListener('click',async()=>{
  const loop=()=>{const p=Math.min(1,(performance.now()-t0)/600);b.style.setProperty('--p',p*100+'%');
   if(p>=1&&!fired){fired=true;sendCmd('global',{name:'power'})} // 长按：电源菜单
   if(!fired)rq=requestAnimationFrame(loop)};
- b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);t0=performance.now();fired=false;b.classList.add('held');loop()};
+ b.onpointerdown=e=>{if(pointers.size)return;if(!confirmGate('pw'))return;b.setPointerCapture(e.pointerId);t0=performance.now();fired=false;b.classList.add('held');loop()};
  const reset=()=>{cancelAnimationFrame(rq);b.classList.remove('held');b.style.setProperty('--p','0%');t0=null};
  b.onpointerup=()=>{if(t0==null)return;
   if(!fired){if(info.screenOn===false)sendCmd('wake');else sendCmd('power')} // 点按：熄屏/唤醒
@@ -743,7 +1162,7 @@ $('btn-info-refresh').addEventListener('click',async()=>{
  b.onpointercancel=reset;
 })();
 for(const[id,name]of[['vu','up'],['vd','down']]){const b=$(id);let t;
- b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);sendCmd('volume',{name});
+ b.onpointerdown=e=>{if(pointers.size)return;b.setPointerCapture(e.pointerId);sendCmd('volume',{name});
   t=setTimeout(function r(){sendCmd('volume',{name});t=setTimeout(r,180)},450)};
  b.onpointerup=b.onpointercancel=()=>clearTimeout(t)}
 // 按钮点完失焦，避免之后空格/回车重复触发按钮而不是发到手机
@@ -775,8 +1194,9 @@ function queueBackspace(){
 const ime=$('ime');let composing=false;
 $('kb').addEventListener('click',()=>ime.focus());
 ime.addEventListener('compositionstart',()=>composing=true);
-ime.addEventListener('compositionend',e=>{composing=false;if(e.data)sendText(e.data);ime.value=''});
+ime.addEventListener('compositionend',e=>{composing=false;if(keymapOn){ime.value='';return}if(e.data)sendText(e.data);ime.value=''});
 ime.addEventListener('input',e=>{if(composing||e.isComposing)return;
+ if(keymapOn){ime.value='';return} // 映射开启时普通打字转发停用
  if(e.data)sendText(e.data);ime.value=''});
 const KEYMAP={Tab:'tab',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',
  Home:'home-key',End:'end',PageUp:'pageup',PageDown:'pagedown',Delete:'delete',' ':'space'};
@@ -786,6 +1206,7 @@ document.addEventListener('keydown',e=>{
  if(t&&t.id!='ime'&&(/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable))return; // 输入框聚焦不拦截
  if(t&&t.closest&&t.closest('summary,a')&&(e.key=='Enter'||e.key==' '))return; // 折叠标题/链接保留回车空格
  if(e.isComposing||composing||e.keyCode==229)return; // IME 组合中，等 compositionend 整段发送
+ if(keymapOn){handleKeymapKeydown(e);return} // 映射与普通打字转发互斥（输入框已在上面放行）
  if(e.altKey){
   const step=e.shiftKey?10:2;let used=true;
   if(e.key=='ArrowLeft')setCursor(cursorX-step,cursorY);
@@ -811,7 +1232,9 @@ document.addEventListener('keydown',e=>{
   }else sendCmd('combo',{keys:['ctrl',k]});
   return;
  }
- if(e.key=='Escape'){e.preventDefault();sendCmd('global',{name:'back'})}
+ if(e.key=='Escape'){e.preventDefault();
+  if(pickStart)cancelPick();else if(pickingIndex>=0)cancelPicking();
+  else sendCmd('global',{name:'back'})}
  else if(e.key=='Backspace'){e.preventDefault();queueBackspace()}
  else if(e.key=='Enter'){e.preventDefault();sendCmd('enter')}
  else if(KEYMAP[e.key]){e.preventDefault();sendCmd('key',{name:KEYMAP[e.key]})}
@@ -820,6 +1243,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('paste',e=>{
  const t=e.target;
  if(t&&(/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable)&&t.id!='ime')return; // 粘贴进文本框不拦截
+ if(keymapOn){e.preventDefault();return} // 映射开启时粘贴不转发到手机
  const txt=e.clipboardData&&e.clipboardData.getData('text');
  if(txt){e.preventDefault();sendText(txt);ime.value=''}
 });
@@ -832,7 +1256,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const yn=v=>v==null?'未知':v?'是':'否';
 function showInfo(d){
  const prev=info;info=d;
- if(d.w&&d.h)scr.style.aspectRatio=`${d.w}/${d.h}`;
+ if(d.w&&d.h){scr.style.aspectRatio=`${d.w}/${d.h}`;layoutOverlay()}
  if(prev.video!=null&&prev.video!=d.video){sent='';showMode('')}
  const ru=(d.ramTotal||0)-(d.ramAvail||0),du=(d.diskTotal||0)-(d.diskFree||0);
  const it=(label,val,p)=>`<div class="li"><div><small>${label}</small><b title="${esc(val)}">${esc(val)}</b>${p!=null&&isFinite(p)?`<div class="prog"><i style="width:${Math.round(p)}%"></i></div>`:''}</div></div>`;
@@ -866,6 +1290,7 @@ function showInfo(d){
  $('field-version').textContent=d.ver||'未知';
  $('field-strong-pin').textContent=yn(d.strongPin);
  if(!audioPending&&Date.now()>audioGraceUntil&&d.audioOn!=null&&!!d.audioOn!=audioOn)setAudioUI(!!d.audioOn);
+ if(!cursorTogglePending&&Date.now()>cursorGraceUntil&&d.cursorOn!=null&&!!d.cursorOn!=cursorOn)setCursorUI(!!d.cursorOn); // App 端改了网页跟随
  $('screen-off').style.display=d.screenOn===false?'flex':'none';
  const uh=$('update-hint');
  if(d.updateAvailable){
@@ -877,8 +1302,9 @@ function showInfo(d){
   `设备状态：${d.model||'未知'}，安卓 ${d.android||''}（API ${d.sdk||''}），版本 ${d.ver||'未知'}，`+
   `电量 ${d.battery}%${d.charging?' 充电中':''}，屏幕 ${d.w}×${d.h}，屏幕${screenTxt}，${lockTxt}，`+
   `前台应用 ${d.foreground||'未知'}，方向 ${d.orientation||'未知'}，${rootTxt}，捕获模式 ${d.capture||'未知'}，`+
-  `连接数 ${d.clients}，编码延迟 ${d.video?d.encMs+' ms':'—'}，IP ${d.ip||'未知'}，增强 PIN ${yn(d.strongPin)}，`+
-  `音频 ${d.audioOn?'开':'关'}${d.updateAvailable?'，有新版 '+(d.latestVersion||'')+' 可用，请在手机 App 里检查更新':''}`;
+  `连接数 ${d.clients}，编码延迟 ${d.video?d.encMs+' ms':'—'}，实际画质 ${d.actW?d.actW+'×'+d.actH+' · '+d.actFps+'fps · '+d.actKbps+'kbps':'未知'}，IP ${d.ip||'未知'}，增强 PIN ${yn(d.strongPin)}，`+
+  `音频 ${d.audioOn?'开':'关'}，悬浮光标 ${d.cursorOn==null?'未知':d.cursorOn?'开':'关'}${d.updateAvailable?'，有新版 '+(d.latestVersion||'')+' 可用，请在手机 App 里检查更新':''}`;
+ syncStreamInfo(d);
  stream();
 }
 if(!window.VideoDecoder&&location.protocol=='http:'){const f=$('fast');f.href='https://'+location.hostname+':'+((+location.port||80)+1)+'/';f.style.display='flex';f.title='接受一次证书警告即可启用 WebCodecs，延迟最低'}
@@ -924,7 +1350,7 @@ async function refreshUi(){
 }
 $('btn-ui-refresh').addEventListener('click',refreshUi);
 setInterval(()=>{
- if($('ui-auto').checked&&$('ui-panel').open&&panelOpen&&isConnected()&&!document.hidden)refreshUi();
+ if(!gameMode&&$('ui-auto').checked&&$('ui-panel').open&&panelOpen&&isConnected()&&!document.hidden)refreshUi();
 },2000);
 const uiText=()=>$('ui-text-input').value.trim();
 $('btn-find-text').addEventListener('click',async()=>{
@@ -1020,7 +1446,7 @@ $('btn-diag').addEventListener('click',refreshLog);
 /* ================= 智能体面板按钮 ================= */
 let cursorX=50,cursorY=50;
 function setCursor(x,y){cursorX=clampPct(x);cursorY=clampPct(y);
- const c=$('cursor');c.style.left=cursorX+'%';c.style.top=cursorY+'%';
+ positionCursor();
  $('cursor-pos').textContent=`光标坐标：X ${Math.round(cursorX)}%，Y ${Math.round(cursorY)}%（点画面定位，Alt+方向键移动）`;
  $('agent-x').value=Math.round(cursorX);$('agent-y').value=Math.round(cursorY)}
 $('agent-x').addEventListener('change',()=>setCursor(+$('agent-x').value,cursorY));
@@ -1044,6 +1470,605 @@ $('agent-text').addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key=='Enter'){e.preventDefault();$('btn-agent-send').click()}
 });
 
+
+
+/* ================= 自定义分辨率 / 帧率 / 码率 =================
+   默认不启用：不下发 streamSet。仅用户点「应用」成功后保存到 localStorage
+   （vitStreamCustom，不存 PIN），重连/回到前台自动下发。坐标百分比映射不受影响。 */
+const evenAlign=v=>Math.max(2,Math.round(v/2)*2);
+const phoneRatio=()=>(info.w&&info.h)?info.w/info.h:9/19.5;
+function streamStatus(m){$('stream-status').textContent=m}
+function showStreamActual(a,clamped,note){
+ if(!a||!a.width)return;
+ const txt=`${a.width}×${a.height} · ${a.fps}fps · ${a.kbps}kbps`;
+ $('stream-actual').textContent='实际生效：'+txt+(clamped?'（超出范围，已被手机端钳制到实际值）':'');
+ $('field-stream').textContent=txt;
+ if(note)streamStatus(note+'：实际生效 '+txt+(clamped?'，超出范围已被手机端钳制':''));
+}
+function markStreamManual(){
+ streamDirty=true;
+ $('game-preset').value='custom'; // 手动改参数后档位显示「自定义」
+ updateModeStatus();
+}
+function fillStreamInputs(v){ // v:{width,height,fps,kbps}，kbps=0 自动
+ if(v.width!=null)$('stream-width').value=v.width;
+ if(v.height!=null)$('stream-height').value=v.height;
+ if(v.fps!=null){$('stream-fps').value=v.fps;$('stream-fps-range').value=Math.min(120,Math.max(10,v.fps))}
+ if(v.kbps!=null){
+  $('stream-kbps-auto').checked=v.kbps==0;
+  $('stream-kbps').disabled=v.kbps==0;
+  if(v.kbps>0)$('stream-kbps').value=v.kbps;
+ }
+}
+function dimsForShortEdge(short){ // 按手机比例换算：短边=short
+ const r=phoneRatio();
+ return r>=1?{width:evenAlign(short*r),height:evenAlign(short)}
+            :{width:evenAlign(short),height:evenAlign(short/r)};
+}
+function fillStreamFromGamePreset(){
+ const p=GAME_PRESETS[gamePreset];
+ if(!p)return;
+ const d=dimsForShortEdge(p[0]);
+ fillStreamInputs({width:d.width,height:d.height,fps:p[2],kbps:p[1]});
+ streamDirty=true; // 已填入待应用，info 同步不覆盖
+ streamStatus('已填入游戏预设参数：'+GAME_PRESET_CN[gamePreset]+
+  `（${d.width}×${d.height}），游戏模式下经 V 通道生效；点「应用」则作为自定义画质保存。`);
+}
+function clearStreamCustom(note){
+ streamCustom=null;streamCustomSent=false;streamPaused=false;
+ try{localStorage.removeItem('vitStreamCustom')}catch(e){}
+ if($('game-preset').value=='custom')$('game-preset').value=gamePreset;
+ if(note)streamStatus(note);
+ updateModeStatus();
+}
+async function sendStreamSet(params,note){
+ const ack=await sendCmd('streamSet',params);
+ if(ack.ok){
+  showStreamActual(ack.data,ack.data&&ack.data.clamped,note||'自定义画质已应用');
+  requestKeyframe('画质变更');
+ }else streamStatus('自定义画质应用失败：'+(ack.m||'手机未回应'));
+ return ack;
+}
+function maybeSendSavedStream(){ // 重连自动下发（仅已有保存设置时）
+ if(streamCustom&&!streamCustomSent){
+  streamCustomSent=true;
+  sendStreamSet(streamCustom,'已下发保存的自定义画质');
+ }
+}
+function syncStreamInfo(d){
+ if(d.actW)showStreamActual({width:d.actW,height:d.actH,fps:d.actFps,kbps:d.actKbps},false);
+ const sig=[d.setW,d.setH,d.setFps,d.setKbps].join(',');
+ const changed=sig!=lastInfoSetSig;lastInfoSetSig=sig;
+ if(!changed||d.setW==null)return;
+ const anySet=d.setW>0||d.setH>0||d.setFps>0||d.setKbps>0;
+ if(!anySet)return; // 手机端为自动档，不覆盖输入框
+ const editing=streamDirty||$('stream-panel').contains(document.activeElement);
+ if(editing){ // 用户正在编辑不覆盖
+  streamStatus('手机端画质设置已变更，你正在编辑，未覆盖输入框；点「应用」以你的参数为准。');
+  return;
+ }
+ fillStreamInputs({width:d.setW>0?d.setW:null,height:d.setH>0?d.setH:null,
+  fps:d.setFps>0?d.setFps:null,kbps:d.setKbps});
+ $('game-preset').value='custom';
+ streamStatus('已同步手机端画质设置到输入框。');
+ updateModeStatus();
+}
+$('stream-preset').addEventListener('change',e=>{
+ const v=e.target.value;
+ if(!v)return;
+ if(v=='native'){
+  if(info.w&&info.h)fillStreamInputs({width:info.w,height:info.h});
+  else{streamStatus('原画预设：尚未连接，拿到手机分辨率后再选。');e.target.value='';return}
+ }else{
+  const d=dimsForShortEdge(+v);
+  fillStreamInputs(d);
+ }
+ markStreamManual();
+ streamStatus('已填入预设宽高 '+$('stream-width').value+'×'+$('stream-height').value+'，点「应用」生效。');
+});
+for(const[id,other,isWidth]of[['stream-width','stream-height',true],['stream-height','stream-width',false]]){
+ $(id).addEventListener('input',()=>{
+  markStreamManual();
+  if(!$('stream-aspect-lock').checked)return;
+  const v=parseFloat($(id).value);
+  if(!v||v<=0)return;
+  const r=phoneRatio();
+  $(other).value=evenAlign(isWidth?v/r:v*r); // 保持宽高比联动（偶数对齐）
+ });
+}
+$('stream-fps-range').addEventListener('input',e=>{
+ $('stream-fps').value=e.target.value;markStreamManual();
+});
+$('stream-fps').addEventListener('input',e=>{
+ const v=parseFloat(e.target.value);
+ if(v)$('stream-fps-range').value=Math.min(120,Math.max(10,v));
+ markStreamManual();
+});
+$('stream-kbps').addEventListener('input',markStreamManual);
+$('stream-kbps-auto').addEventListener('change',e=>{
+ $('stream-kbps').disabled=e.target.checked;markStreamManual();
+});
+$('btn-stream-apply').addEventListener('click',async()=>{
+ const notes=[],params={};
+ for(const[field,id,label]of[['width','stream-width','宽'],['height','stream-height','高']]){
+  const raw=$(id).value.trim();
+  if(!raw)continue; // 留空 = 该项缺省（自动）
+  let v=Math.round(parseFloat(raw));
+  if(!isFinite(v)||v<160||v>2560){
+   streamStatus(`自定义画质未应用：${label}须在 160–2560 之间（当前 ${raw}）。`);return;
+  }
+  if(v%2){const ev=evenAlign(v);notes.push(`${label} ${v} 已对齐到偶数 ${ev}`);v=ev;$(id).value=v}
+  params[field]=v;
+ }
+ const fps=Math.round(parseFloat($('stream-fps').value));
+ if(!isFinite(fps)||fps<10||fps>120){
+  streamStatus('自定义画质未应用：帧率须在 10–120 之间。');return;
+ }
+ params.fps=fps;
+ if($('stream-kbps-auto').checked)params.kbps=0;
+ else{
+  const kbps=Math.round(parseFloat($('stream-kbps').value));
+  if(!isFinite(kbps)||kbps<100||kbps>50000){
+   streamStatus('自定义画质未应用：码率须在 100–50000 kbps 之间，或勾自动档。');return;
+  }
+  params.kbps=kbps;
+ }
+ const ack=await sendStreamSet(params,'自定义画质已应用'+(notes.length?'（'+notes.join('；')+'）':''));
+ if(ack.ok){ // 成功才保存，重连自动下发
+  streamCustom=params;streamCustomSent=true;streamDirty=false;
+  try{localStorage.setItem('vitStreamCustom',JSON.stringify(params))}catch(e){}
+  $('game-preset').value='custom';updateModeStatus();
+ }
+});
+$('btn-stream-reset').addEventListener('click',async()=>{
+ const ack=await sendCmd('streamSet',{width:0,height:0,fps:0,kbps:0}); // 0=自动
+ if(!ack.ok){streamStatus('恢复自动失败：'+(ack.m||'手机未回应'));return}
+ clearStreamCustom('自定义画质已清除，恢复自动档。');
+ $('stream-width').value='';$('stream-height').value='';
+ $('stream-preset').value='';
+ fillStreamInputs({fps:60,kbps:0});streamDirty=false;
+ showStreamActual(ack.data,ack.data&&ack.data.clamped);
+ sent='';stream(); // 恢复 V 通道画质
+});
+/* 载入已保存的自定义设置（有才下发；没有则保持默认行为，不发 streamSet） */
+try{
+ const saved=JSON.parse(lsGet('vitStreamCustom','null'));
+ if(saved&&typeof saved=='object'){
+  streamCustom={};
+  for(const k of['width','height','fps','kbps'])
+   if(saved[k]!=null&&isFinite(saved[k]))streamCustom[k]=saved[k];
+  if(!Object.keys(streamCustom).length)streamCustom=null;
+  else{
+   fillStreamInputs(streamCustom);
+   $('game-preset').value='custom';
+   streamStatus('已有保存的自定义画质，连接后自动下发；点「恢复自动」可清除。');
+  }
+ }
+}catch(e){streamCustom=null}
+
+/* ================= 游戏模式 / 键盘映射 ================= */
+const GAME_PRESET_CN={smooth:'流畅优先 480宽·800kbps·60fps',balanced:'均衡 720宽·1800kbps·60fps',quality:'画质优先 1080宽·4000kbps·60fps',custom:'自定义参数'};
+function updateModeStatus(){
+ const edge=$('game-edge-guard').checked?'开':'关';
+ $('game-mode').textContent=
+  `游戏模式：${gameMode?'开（'+($('game-preset').value=='custom'?'自定义参数':GAME_PRESET_CN[gamePreset])+'，'+(gameDragMode=='pick'?'点选-点放':'跟手拖拽')+'，边缘保护'+edge+'）':'关'} · `+
+  `键盘映射：${keymapOn?'开（普通打字转发停用）':'关（普通打字转发开）'}`;
+ $('keymap-status').textContent=keymapOn
+  ?'键盘映射：开，普通打字转发停用（输入框内仍可打字编辑映射），Esc 仍返回。方案：'+keymap.name+'，'+keymap.bindings.length+' 条。'
+  :'键盘映射：关，普通打字转发开。开启后普通打字转发停用（输入框内仍可打字编辑映射），Esc 仍返回。';
+ $('btn-game-mode').textContent=gameMode?'关闭游戏模式':'开启游戏模式';
+ $('btn-game-mode').setAttribute('aria-pressed',gameMode);
+ $('btn-keymap-toggle').textContent=keymapOn?'关闭键盘映射':'开启键盘映射';
+ $('btn-keymap-toggle').setAttribute('aria-pressed',keymapOn);
+}
+function updateGamePerf(){
+ const txt=(lastFps?lastFps+' fps':'静止画面')+' · '+(lastLatency!=null?lastLatency+' ms':'— ms');
+ $('game-perf').textContent=txt;
+ $('game-hud').textContent=txt;
+}
+const confirmArmed={};
+function confirmGate(id){ // 游戏模式防误触：第一次变「确认？」，3 秒内再点才执行
+ if(!gameMode)return true;
+ const b=$(id),now=Date.now();
+ if(confirmArmed[id]&&now-confirmArmed[id].until<0){
+  clearTimeout(confirmArmed[id].timer);
+  b.innerHTML=confirmArmed[id].html;b.classList.remove('confirming');
+  delete confirmArmed[id];return true;
+ }
+ if(confirmArmed[id])clearTimeout(confirmArmed[id].timer);
+ const html=confirmArmed[id]?confirmArmed[id].html:b.innerHTML;
+ b.innerHTML=(id=='pw'?'<span class="ring"></span>':'')+'确认？';
+ b.classList.add('confirming');
+ confirmArmed[id]={html,until:now+3000,timer:setTimeout(()=>{
+  b.innerHTML=html;b.classList.remove('confirming');delete confirmArmed[id]},3000)};
+ snack('游戏模式防误触：3 秒内再点一次确认');
+ return false;
+}
+function clearConfirms(){
+ for(const id in confirmArmed){clearTimeout(confirmArmed[id].timer);
+  $(id).innerHTML=confirmArmed[id].html;$(id).classList.remove('confirming')}
+ for(const id in confirmArmed)delete confirmArmed[id];
+}
+function setGameMode(on){
+ gameMode=on;
+ document.body.classList.toggle('game-mode',on);
+ if(on){
+  if(streamCustom)$('game-preset').value='custom'; // 已有自定义参数不被游戏预设覆盖
+  else fillStreamFromGamePreset(); // 预设参数填入画质区（不下发 streamSet，走 V 通道）
+  $('ui-auto').checked=false; // 关闭界面文字自动刷新；日志无自动刷新，游戏模式不自动拉取
+  $('game-panel').open=true;
+  snack('游戏模式已开启：'+GAME_PRESET_CN[gamePreset]+'，界面文字自动刷新已关');
+ }else{
+  cancelPick('点选-点放：游戏模式已关。');
+  clearConfirms();
+  snack('游戏模式已关闭，恢复原画质与右键返回');
+ }
+ stream();updateModeStatus();layoutOverlay();updateGamePerf();
+}
+$('btn-game-mode').addEventListener('click',()=>setGameMode(!gameMode));
+$('game-preset').value=gamePreset;
+$('game-preset').addEventListener('change',e=>{
+ if(e.target.value=='custom')return;
+ gamePreset=e.target.value;
+ try{localStorage.setItem('vitGamePreset',gamePreset)}catch(err){}
+ fillStreamFromGamePreset(); // 选预设 = 填入对应参数
+ if(streamCustom)clearStreamCustom('已选游戏预设，自定义画质已清除'); // 主动选预设切回预设通道
+ if(gameMode){sent='';stream()}
+ updateModeStatus();
+});
+$('game-drag-mode').value=gameDragMode;
+$('game-drag-mode').addEventListener('change',e=>{
+ gameDragMode=e.target.value;
+ try{localStorage.setItem('vitGameDragMode',gameDragMode)}catch(err){}
+ cancelPick(gameDragMode=='pick'
+  ?'点选-点放：第一次点画面拾起（绿色标记），第二次点目标位置放下；Esc 或右键取消。'
+  :'跟手拖拽：实时按下/移动/抬起，慢拖可保持。');
+ updateModeStatus();
+});
+$('game-middle-action').value=middleAction;
+$('game-middle-action').addEventListener('change',e=>{
+ middleAction=e.target.value;
+ try{localStorage.setItem('vitMiddleAction',middleAction)}catch(err){}
+ snack('中键映射已保存：'+e.target.options[e.target.selectedIndex].text);
+});
+function doMiddleAction(pctPos){
+ setCursor(pctPos[0],pctPos[1]);markClick(pctPos);
+ if(middleAction=='screenshot')doScreenshot().catch(e=>{setError(e.message);snack(e.message)});
+ else if(middleAction=='long')sendCmd('hold',{x:pct(pctPos[0]),y:pct(pctPos[1]),ms:600});
+ else sendCmd('global',{name:middleAction}); // back/home/recents，中键为有意映射不走二次确认
+}
+$('game-grid-toggle').addEventListener('change',e=>{
+ $('game-grid').style.display=e.target.checked?'block':'none';layoutOverlay();
+});
+$('game-crosshair-toggle').addEventListener('change',e=>{
+ if(!e.target.checked)$('game-crosshair').style.display='none';
+});
+$('game-magnifier-toggle').addEventListener('change',e=>{
+ if(!e.target.checked)$('game-magnifier').style.display='none';
+});
+$('game-edge-guard').addEventListener('change',updateModeStatus);
+const sensInput=$('game-sensitivity');
+sensInput.value=gameSensitivity;
+function showSensitivity(){$('game-sensitivity-value').textContent=gameSensitivity.toFixed(2)+'x'}
+sensInput.addEventListener('input',()=>{
+ gameSensitivity=parseFloat(sensInput.value)||1;showSensitivity();
+ try{localStorage.setItem('vitGameSensitivity',gameSensitivity)}catch(err){}
+});
+showSensitivity();
+// 网格坐标标签（10%..90%）
+(()=>{const g=$('game-grid');
+ for(let i=10;i<100;i+=10){
+  const a=document.createElement('span');a.className='gl';
+  a.style.left=i+'%';a.style.top='2px';a.textContent=i;g.appendChild(a);
+  const b=document.createElement('span');b.className='gl';
+  b.style.left='2px';b.style.top=i+'%';b.style.transform='translate(0,-50%)';b.textContent=i;g.appendChild(b);
+ }})();
+/* 放大镜：截取当前帧源（video/canvas/img）悬停处区域 2x 绘制，pointer-events:none。
+   帧源就是正在显示的那一帧，不额外请求截图；静止画面时放大的是最后一帧。 */
+function drawMagnifier(e,pctPos){
+ const mag=$('game-magnifier');
+ if(!$('game-magnifier-toggle').checked){mag.style.display='none';return}
+ const src=cur(),[nw,nh]=frameSize(),o=overlayRect();
+ if(!nw||!nh||(src===vid&&vid.readyState<2)||(src===img&&!img.complete)){mag.style.display='none';return}
+ const cropDisp=90; // 显示 180px、放大 2x => 取画面上 90px 宽的区域
+ const sw=nw*cropDisp/Math.max(1,o.width),sh=nh*cropDisp/Math.max(1,o.height);
+ let sx=pctPos[0]/100*nw-sw/2,sy=pctPos[1]/100*nh-sh/2;
+ sx=Math.min(Math.max(0,sx),Math.max(0,nw-sw));sy=Math.min(Math.max(0,sy),Math.max(0,nh-sh));
+ try{mag.getContext('2d').drawImage(src,sx,sy,sw,sh,0,0,mag.width,mag.height)}
+ catch(err){mag.style.display='none';return}
+ const lx=pctPos[0]/100*o.width,ly=pctPos[1]/100*o.height;
+ mag.style.left=Math.min(Math.max(0,lx+18),Math.max(0,o.width-184))+'px';
+ mag.style.top=Math.min(Math.max(0,ly-198),Math.max(0,o.height-184))+'px';
+ mag.style.display='block';
+}
+setInterval(()=>{ // 鼠标不动时也刷新放大镜里的画面
+ if(hoverPct&&$('game-magnifier-toggle').checked)drawMagnifier(null,hoverPct);
+},80);
+addEventListener('resize',layoutOverlay);
+
+/* ---------- 键盘映射方案 ---------- */
+const KEYMAP_PRESET={name:'通用方案（示例坐标，按游戏拾取调整）',bindings:[
+ {key:'wasd',type:'joystick',x:18,y:72,r:9},
+ {key:'arrows',type:'joystick',x:18,y:72,r:9},
+ {key:'space',type:'tap',x:86,y:76,r:8},
+ {key:'q',type:'tap',x:76,y:60,r:8},
+ {key:'e',type:'tap',x:85,y:60,r:8},
+ {key:'r',type:'tap',x:93,y:66,r:8},
+ {key:'f',type:'tap',x:76,y:86,r:8},
+ {key:'1',type:'tap',x:40,y:88,r:8},
+ {key:'2',type:'tap',x:50,y:88,r:8},
+ {key:'3',type:'tap',x:60,y:88,r:8},
+ {key:'shift',type:'hold',x:10,y:88,r:8},
+]};
+function sanitizeBinding(b){
+ if(!b||typeof b!='object')throw new Error('映射条目不是对象');
+ const key=String(b.key||'').trim().toLowerCase().slice(0,20);
+ const type=['tap','hold','joystick'].includes(b.type)?b.type:'tap';
+ const num=(v,d)=>{const n=parseFloat(v);return isFinite(n)?n:d};
+ return{key,type,x:clampPct(num(b.x,50)),y:clampPct(num(b.y,50)),
+  r:Math.min(30,Math.max(1,num(b.r,8)))};
+}
+function sanitizeKeymap(obj){
+ const arr=Array.isArray(obj)?obj:(obj&&obj.bindings);
+ if(!Array.isArray(arr))throw new Error('JSON 里没有 bindings 数组');
+ if(arr.length>100)throw new Error('映射条目超过 100 条');
+ return{name:String((obj&&obj.name)||'导入方案').slice(0,60),
+  bindings:arr.map(sanitizeBinding)};
+}
+let keymap;
+try{keymap=sanitizeKeymap(JSON.parse(lsGet('vitKeymap','null')))}
+catch(e){keymap=JSON.parse(JSON.stringify(KEYMAP_PRESET))}
+function saveKeymap(){
+ try{localStorage.setItem('vitKeymap',JSON.stringify(keymap))}catch(e){}
+ updateModeStatus();
+}
+function renderKeymap(){
+ const list=$('keymap-list');list.innerHTML='';
+ keymap.bindings.forEach((b,i)=>{
+  const row=document.createElement('div');row.className='km-row';
+  row.setAttribute('data-testid','keymap-row-'+i);
+  const mk=(tag,attrs,setup)=>{const el=document.createElement(tag);
+   for(const k in attrs)el.setAttribute(k,attrs[k]);if(setup)setup(el);row.appendChild(el);return el};
+  const keyIn=mk('input',{type:'text','data-testid':'keymap-key-'+i,'aria-label':'映射按键，如 w、space、wasd',placeholder:'按键'});
+  keyIn.value=b.key;
+  keyIn.addEventListener('change',()=>{b.key=keyIn.value.trim().toLowerCase();keyIn.value=b.key;saveKeymap()});
+  const typeSel=mk('select',{'data-testid':'keymap-type-'+i,'aria-label':'映射类型'});
+  for(const[v,t]of[['tap','点按'],['hold','按住'],['joystick','摇杆']]){
+   const o=document.createElement('option');o.value=v;o.textContent=t;typeSel.appendChild(o)}
+  typeSel.value=b.type;
+  typeSel.addEventListener('change',()=>{releaseAllKeymap();b.type=typeSel.value;saveKeymap()});
+  for(const[field,label]of[['x','坐标 X%'],['y','坐标 Y%'],['r','半径%']]){
+   const inp=mk('input',{type:'number',min:field=='r'?1:0,max:field=='r'?30:100,step:0.5,
+    'data-testid':'keymap-'+field+'-'+i,'aria-label':label});
+   inp.value=b[field];inp.title=label;
+   inp.addEventListener('change',()=>{
+    b[field]=field=='r'?Math.min(30,Math.max(1,parseFloat(inp.value)||8)):clampPct(parseFloat(inp.value)||0);
+    inp.value=b[field];saveKeymap()});
+  }
+  const pick=mk('button',{type:'button','data-testid':'keymap-pick-'+i,'aria-label':'拾取坐标，点画面填入'});
+  pick.textContent='拾取坐标';
+  pick.addEventListener('click',()=>{
+   pickingIndex=i;
+   $('keymap-io-status').textContent='拾取坐标：点手机画面任意位置填入第 '+(i+1)+' 条（'+(b.key||'未命名')+'），Esc 取消。';
+   snack('点画面拾取坐标，Esc 取消');
+  });
+  const del=mk('button',{type:'button','data-testid':'keymap-del-'+i,'aria-label':'删除这条映射'});
+  del.textContent='删除';
+  del.addEventListener('click',()=>{
+   releaseAllKeymap();keymap.bindings.splice(i,1);saveKeymap();renderKeymap()});
+  list.appendChild(row);
+ });
+ if(!keymap.bindings.length)list.textContent='（暂无映射，点「添加映射」或「通用预设」）';
+}
+function cancelPicking(){
+ pickingIndex=-1;
+ $('keymap-io-status').textContent='拾取坐标：已取消。';
+}
+function fillPickedCoord(pctPos){
+ const b=keymap.bindings[pickingIndex];
+ pickingIndex=-1;
+ if(!b)return;
+ b.x=Math.round(pctPos[0]*10)/10;b.y=Math.round(pctPos[1]*10)/10;
+ saveKeymap();renderKeymap();markClick(pctPos);
+ $('keymap-io-status').textContent=`拾取坐标：已填入 ${b.x}%, ${b.y}%（${b.key||'未命名'}）。`;
+}
+$('btn-keymap-add').addEventListener('click',()=>{
+ keymap.bindings.push({key:'',type:'tap',x:50,y:50,r:8});
+ saveKeymap();renderKeymap();
+});
+$('btn-keymap-preset').addEventListener('click',()=>{
+ releaseAllKeymap();
+ keymap=JSON.parse(JSON.stringify(KEYMAP_PRESET));
+ saveKeymap();renderKeymap();
+ $('keymap-io-status').textContent='已载入通用预设（示例坐标，请按游戏用「拾取坐标」调整）。';
+});
+function keymapJSON(){return JSON.stringify(keymap,null,2)}
+$('btn-keymap-export').addEventListener('click',()=>{
+ $('keymap-import-text').value=keymapJSON();
+ const blob=new Blob([keymapJSON()],{type:'application/json'});
+ const u=URL.createObjectURL(blob);
+ downloadURL(u,'vitremote-keymap.json');
+ setTimeout(()=>URL.revokeObjectURL(u),1000);
+ $('keymap-io-status').textContent='映射导出：已下载 vitremote-keymap.json，JSON 也填到了文本框。';
+});
+$('btn-keymap-copy').addEventListener('click',async()=>{
+ $('keymap-import-text').value=keymapJSON();
+ try{await navigator.clipboard.writeText(keymapJSON());
+  $('keymap-io-status').textContent='映射导出：JSON 已复制到剪贴板。'}
+ catch(e){$('keymap-import-text').select();
+  $('keymap-io-status').textContent='映射导出：复制失败，JSON 已填到文本框并选中，手动复制。'}
+});
+function importKeymapText(txt,from){
+ try{
+  const parsed=sanitizeKeymap(JSON.parse(txt));
+  releaseAllKeymap();keymap=parsed;saveKeymap();renderKeymap();
+  $('keymap-io-status').textContent=`映射导入：成功（${from}），方案「${keymap.name}」共 ${keymap.bindings.length} 条，已保存到本机。`;
+ }catch(e){
+  $('keymap-io-status').textContent='映射导入：失败，'+e.message+'。原方案未改动。';
+ }
+}
+$('btn-keymap-import').addEventListener('click',()=>{
+ const txt=$('keymap-import-text').value.trim();
+ if(!txt){$('keymap-io-status').textContent='映射导入：文本框是空的，先粘贴 JSON。';return}
+ importKeymapText(txt,'粘贴');
+});
+$('keymap-import-file').addEventListener('change',e=>{
+ const f=e.target.files&&e.target.files[0];
+ if(!f)return;
+ f.text().then(txt=>importKeymapText(txt,'文件 '+f.name))
+  .catch(err=>{$('keymap-io-status').textContent='映射导入：读文件失败，'+err.message});
+ e.target.value='';
+});
+function setKeymapOn(on){
+ keymapOn=on;
+ if(!on)releaseAllKeymap();
+ updateModeStatus();
+ snack(on?'键盘映射已开启：普通打字转发停用':'键盘映射已关闭：普通打字转发恢复');
+}
+$('btn-keymap-toggle').addEventListener('click',()=>setKeymapOn(!keymapOn));
+
+/* ---------- 映射执行：点按 / 按住 / 摇杆 ---------- */
+const pressedKeys=new Set(),activeHolds=new Map(),joyState=new Map();
+function realtimeKeyBusy(){
+ for(const h of activeHolds.values())if(h.realtime)return true;
+ for(const j of joyState.values())if(j.realtime)return true;
+ return false;
+}
+function normEventKey(e){return e.key==' '?'space':(e.key||'').toLowerCase()}
+function bindingMatches(b,k){
+ if(b.type=='joystick'){
+  if(b.key=='wasd')return['w','a','s','d'].includes(k);
+  if(b.key=='arrows')return k.startsWith('arrow');
+  return b.key==k;
+ }
+ return b.key==k;
+}
+function joyVector(b){
+ let x=0,y=0;
+ const has=k=>pressedKeys.has(k);
+ if(b.key=='wasd'||['w','a','s','d'].includes(b.key)){
+  if(has('w'))y-=1;if(has('s'))y+=1;if(has('a'))x-=1;if(has('d'))x+=1;
+ }else{
+  if(has('arrowup'))y-=1;if(has('arrowdown'))y+=1;
+  if(has('arrowleft'))x-=1;if(has('arrowright'))x+=1;
+ }
+ const len=Math.hypot(x,y);
+ return len?[x/len,y/len]:[0,0];
+}
+function updateJoystick(b){
+ const idx=keymap.bindings.indexOf(b),[vx,vy]=joyVector(b),st=joyState.get(idx);
+ if(!vx&&!vy){
+  if(st){
+   if(st.realtime){send(`m:${pct(b.x)},${pct(b.y)}`);send(`u:${pct(b.x)},${pct(b.y)}`)}
+   else if(st.offset)sendCmd('dragPath',{points:interpPoints(st.offset,[b.x,b.y],6),ms:200});
+   joyState.delete(idx);
+  }
+  return;
+ }
+ const r=b.r*gameSensitivity; // 灵敏度作用于摇杆半径
+ const offset=[clampPct(b.x+vx*r),clampPct(b.y+vy*r)];
+ if(!st){
+  if(info.touch&&!realtimeKeyBusy()){
+   send(`d:${pct(b.x)},${pct(b.y)}`);
+   send(`m:${pct(offset[0])},${pct(offset[1])}`);
+   joyState.set(idx,{realtime:true,offset});
+  }else{ // 无实时通道或已被占用：路径拖拽退化实现，方向变化再拖一段
+   sendCmd('dragPath',{points:interpPoints([b.x,b.y],offset,8),ms:250});
+   joyState.set(idx,{realtime:false,offset});
+  }
+  markClick([b.x,b.y]);
+ }else{
+  if(st.realtime)send(`m:${pct(offset[0])},${pct(offset[1])}`);
+  else sendCmd('dragPath',{points:interpPoints(st.offset,offset,6),ms:200});
+  st.offset=offset;
+ }
+}
+function activateBinding(b,k){
+ if(b.type=='tap'){setCursor(b.x,b.y);markClick([b.x,b.y]);
+  sendCmd('tap',{x:pct(b.x),y:pct(b.y)})}
+ else if(b.type=='hold'){
+  if(activeHolds.has(k))return;
+  setCursor(b.x,b.y);markClick([b.x,b.y]);
+  if(info.touch&&!realtimeKeyBusy()){
+   send(`d:${pct(b.x)},${pct(b.y)}`);
+   activeHolds.set(k,{realtime:true,b});
+  }else{ // 无实时通道：hold 指令按住 10 秒，松开不能提前结束（已知限制）
+   sendCmd('hold',{x:pct(b.x),y:pct(b.y),ms:10000});
+   activeHolds.set(k,{realtime:false,b});
+  }
+ }
+ else if(b.type=='joystick')updateJoystick(b);
+}
+function releaseBinding(b,k){
+ if(b.type=='hold'){
+  const h=activeHolds.get(k);
+  if(h&&h.realtime)send(`u:${pct(b.x)},${pct(b.y)}`);
+  activeHolds.delete(k);
+ }else if(b.type=='joystick')updateJoystick(b);
+}
+function releaseAllKeymap(){
+ for(const[idx,st]of joyState){
+  const b=keymap.bindings[idx];
+  if(st.realtime&&b){send(`m:${pct(b.x)},${pct(b.y)}`);send(`u:${pct(b.x)},${pct(b.y)}`)}
+ }
+ joyState.clear();
+ for(const h of activeHolds.values())
+  if(h.realtime)send(`u:${pct(h.b.x)},${pct(h.b.y)}`);
+ activeHolds.clear();pressedKeys.clear();
+}
+function handleKeymapKeydown(e){
+ if(e.ctrlKey||e.metaKey)return; // 浏览器快捷键不拦截，也不转发
+ if(e.altKey){e.preventDefault();return} // 防 Alt+方向键触发浏览器后退
+ if(/^F\d{1,2}$/.test(e.key))return;
+ const k=normEventKey(e);
+ if(k=='escape'){
+  e.preventDefault();
+  if(pickStart)cancelPick();
+  else if(pickingIndex>=0)cancelPicking();
+  else if(!keymap.bindings.some(b=>bindingMatches(b,k)))sendCmd('global',{name:'back'});
+  else if(!e.repeat){pressedKeys.add(k);
+   keymap.bindings.filter(b=>bindingMatches(b,k)).forEach(b=>activateBinding(b,k))}
+  return;
+ }
+ e.preventDefault(); // 未映射的键也吞掉，普通打字不转发
+ if(e.repeat)return;
+ pressedKeys.add(k);
+ keymap.bindings.filter(b=>bindingMatches(b,k)).forEach(b=>activateBinding(b,k));
+}
+document.addEventListener('keyup',e=>{
+ if(!keymapOn)return;
+ const k=normEventKey(e);
+ if(!pressedKeys.has(k))return; // 在输入框里打的字不会进 pressedKeys，不误释放
+ pressedKeys.delete(k);
+ keymap.bindings.filter(b=>bindingMatches(b,k)).forEach(b=>releaseBinding(b,k));
+});
+addEventListener('blur',()=>{if(keymapOn)releaseAllKeymap()});
+renderKeymap();updateModeStatus();layoutOverlay();updateGamePerf();
+
+/* ---------- 游戏 Agent API（百分比坐标，Promise ack） ---------- */
+function apiDragPath(points,ms){
+ if(!Array.isArray(points)||points.length<2)
+  return Promise.resolve(failAck(++cmdSeq,'dragPath','dragPath 需要至少 2 个点 [[x,y],...]（百分比）'));
+ const pts=points.map(pt=>Array.isArray(pt)?[pct(pt[0]),pct(pt[1])]:[pct(pt&&pt.x),pct(pt&&pt.y)]);
+ return sendCmd('dragPath',{points:pts,ms:ms||600});
+}
+function apiMultiTouch(fingers){
+ if(!Array.isArray(fingers)||!fingers.length)
+  return Promise.resolve(failAck(++cmdSeq,'multiTouch','multiTouch 需要 fingers 数组 [{points,ms,delay}]（百分比）'));
+ const fs=fingers.map(f=>({
+  points:(f.points||[]).map(pt=>Array.isArray(pt)?[pct(pt[0]),pct(pt[1])]:[pct(pt&&pt.x),pct(pt&&pt.y)]),
+  ms:f.ms||400,delay:f.delay||0}));
+ if(fs.some(f=>f.points.length<1))
+  return Promise.resolve(failAck(++cmdSeq,'multiTouch','每根手指至少需要 1 个点'));
+ return sendCmd('multiTouch',{fingers:fs});
+}
+function keymapState(){
+ return{enabled:keymapOn,gameMode,preset:gamePreset,presetLabel:GAME_PRESET_CN[gamePreset],
+  dragMode:gameDragMode,middleAction,sensitivity:gameSensitivity,
+  edgeGuard:$('game-edge-guard').checked,
+  scheme:{name:keymap.name,bindings:keymap.bindings.map(b=>({...b}))}};
+}
+
 /* ================= window.vitRemote API（坐标百分比 0–100） ================= */
 function keyAction(name){
  const n=String(name||'').toLowerCase();
@@ -1063,13 +2088,13 @@ window.vitRemote={
   screen:{width:info.w||0,height:info.h||0,on:info.screenOn==null?null:!!info.screenOn,
    locked:info.locked==null?null:!!info.locked,orientation:info.orientation||''},
   foreground:info.foreground||'',quality:q,capture:info.capture||'',
-  rootOn:!!info.rootOn,rootAvail:!!info.rootAvail,strongPin:!!info.strongPin,audioOn,
+  rootOn:!!info.rootOn,rootAvail:!!info.rootAvail,strongPin:!!info.strongPin,audioOn,cursorOn,
   clients:info.clients||0,model:info.model||'',android:info.android||'',sdk:info.sdk||0,
   battery:info.battery,charging:!!info.charging,encodeMs:info.encMs||0,
   fps:lastFps,kbps:lastKbps,latencyMs:lastLatency,
   ver:info.ver||'',updateAvailable:!!info.updateAvailable,latestVersion:info.latestVersion||'',
   idleMin:info.idleMin,autoOffMin:info.autoOffMin,wakeOnConnect:!!info.wakeOnConnect,keepScreenOn:!!info.keepScreenOn,
-  lastError,lastAck,cursor:{x:Math.round(cursorX),y:Math.round(cursorY)}}),
+  lastError,lastAck,cursor:{x:Math.round(cursorX),y:Math.round(cursorY),on:cursorOn},game:keymapState(),stream:{custom:streamCustom,actual:info.actW?{width:info.actW,height:info.actH,fps:info.actFps,kbps:info.actKbps}:null,set:{width:info.setW||0,height:info.setH||0,fps:info.setFps||0,kbps:info.setKbps||0}}}),
  tap:(x,y)=>{setCursor(x,y);return sendCmd('tap',{x:pct(x),y:pct(y)})},
  longPress:(x,y,ms)=>{setCursor(x,y);return sendCmd('long',{x:pct(x),y:pct(y),ms:ms||600})},
  drag:(x1,y1,x2,y2,ms)=>sendCmd('drag',{x1:pct(x1),y1:pct(y1),x2:pct(x2),y2:pct(y2),ms:ms||400}),
@@ -1082,6 +2107,16 @@ window.vitRemote={
   return sendCmd('swipe',{x1:pct(a),y1:pct(b),x2:pct(c),y2:pct(d),ms:ms||280});
  },
  pinch:(x,y,scale,ms)=>sendCmd('pinch',{x:pct(x),y:pct(y),scale:scale||1.5,ms:ms||400}),
+ streamSet:async params=>{
+  const ack=await sendStreamSet(params||{},'自定义画质已应用');
+  if(ack.ok){streamCustom=params;streamCustomSent=true;
+   try{localStorage.setItem('vitStreamCustom',JSON.stringify(params))}catch(e){}}
+  return ack},
+ dragPath:(points,ms)=>apiDragPath(points,ms),
+ multiTouch:fingers=>apiMultiTouch(fingers),
+ hold:(x,y,ms)=>{setCursor(x,y);markClick([clampPct(x),clampPct(y)]);
+  return sendCmd('hold',{x:pct(x),y:pct(y),ms:ms||600})},
+ keymapState:()=>keymapState(),
  typeText:s=>sendText(String(s==null?'':s)),
  key:keyAction,
  combo:keys=>{
@@ -1101,6 +2136,7 @@ window.vitRemote={
  clipboardGet:()=>clipGet(),
  clipboardSet:s=>clipSet(String(s==null?'':s)),
  wake:()=>sendCmd('wake'),
+ cursor:show=>requestCursorShow(show===undefined?!cursorOn:show), // Promise ack，ack.data.cursorOn 为手机端状态
  refreshLog:()=>refreshLog(),
  keyframe:()=>sendCmd('keyframe'),
  send:(action,params)=>sendCmd(action,params), // 原始指令，坐标 0..10000
@@ -1117,6 +2153,11 @@ window.vitRemote={
    const params={};
    for(const k in item)if(k!='a')params[k]=item[k];
    if(a=='text'&&params.s==null&&params.text!=null){params.s=params.text;delete params.text}
+   if(a=='dragPath'){out.push(await vitRemote.dragPath(item.points,item.ms));continue}
+   if(a=='multiTouch'){out.push(await vitRemote.multiTouch(item.fingers));continue}
+   if(a=='hold'){out.push(await vitRemote.hold(item.x,item.y,item.ms));continue}
+   if(a=='keymapState'){out.push({t:'ack',id:0,ok:true,m:'键盘映射状态',ch:'',data:keymapState()});continue}
+   if(a=='cursor'){out.push(await vitRemote.cursor(item.show));continue}
    if(['tap','long','drag','swipe','pinch'].includes(a))
     for(const k of['x','y','x1','y1','x2','y2'])if(params[k]!=null)params[k]=pct(params[k]); // batch 坐标也是百分比
    if(a=='swipe'&&typeof item.dir=='string'){out.push(await vitRemote.swipe(item.dir,item.ms));continue}

@@ -17,6 +17,7 @@ import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -51,6 +52,37 @@ class CaptureService : Service() {
         const val MSG_CONFIG = 3 // [3][w:2][h:2][SPS+PPS annex-B]
         const val MSG_FRAME = 4  // [4][key:1][annex-B access unit]
         const val MSG_AUDIO = 5  // [5][PCM16LE 16000 Hz mono chunk]
+
+        // ---- Encoder capability probe (cached; used to clamp fps/size and
+        // to predict the actual values reported in streamSet acks) ----
+        @Volatile private var capsCache: List<MediaCodecInfo.VideoCapabilities>? = null
+
+        private fun avcCaps(): List<MediaCodecInfo.VideoCapabilities> {
+            capsCache?.let { return it }
+            val caps = try {
+                MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+                    .filter { it.isEncoder && MediaFormat.MIMETYPE_VIDEO_AVC in it.supportedTypes }
+                    .mapNotNull {
+                        try { it.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities }
+                        catch (_: Throwable) { null }
+                    }
+            } catch (_: Throwable) { emptyList() }
+            capsCache = caps
+            return caps
+        }
+
+        /** Highest frame rate any AVC encoder claims for this size, 0 = unknown. */
+        fun maxFpsFor(w: Int, h: Int): Int =
+            avcCaps().mapNotNull {
+                try { it.getSupportedFrameRatesFor(w, h)?.upper } catch (_: Throwable) { null }
+            }.maxOrNull() ?: 0
+
+        /** True if some AVC encoder supports this size (unknown = assume yes). */
+        fun sizeSupported(w: Int, h: Int): Boolean {
+            val caps = avcCaps()
+            if (caps.isEmpty()) return true
+            return caps.any { try { it.isSizeSupported(w, h) } catch (_: Throwable) { false } }
+        }
     }
 
     private val thread = HandlerThread("vit-enc").apply { start() }
@@ -61,11 +93,15 @@ class CaptureService : Service() {
     private var codec: MediaCodec? = null
     private var surface: Surface? = null
 
-    // Requested stream (all accessed on h)
+    // Requested stream (all accessed on h): a size box (0 side = derive
+    // from the panel ratio), bitrate and frame rate.
     private var wantW = 0
+    private var wantH = 0
+    private var fitAspect = true
     private var kbps = 2000
     private var fps = 30
     private var curKey = ""
+    private var curGeom = ""
     private var capturedW = 0
     private var capturedH = 0
     private var codecRetries = 0
@@ -74,6 +110,60 @@ class CaptureService : Service() {
     /** Average capture->encoded latency (ms) of recent frames. */
     @Volatile var encMs = 0f
         private set
+
+    // ---- Actual encoder state, for info/ack reporting ----
+    // All zero while no encoder is running.
+    @Volatile var actW = 0
+        private set
+    @Volatile var actH = 0
+        private set
+    /** Frame rate the encoder was actually configured with (after the
+     *  capability clamp / downgrade ladder), not the measured output rate. */
+    @Volatile var actFpsSet = 0
+        private set
+    /** Bitrate the encoder was actually configured with, in kbps. */
+    @Volatile var actKbpsSet = 0
+        private set
+    @Volatile var encoderRunning = false
+        private set
+    private var actKbpsMax = Int.MAX_VALUE // encoder bitrate-range ceiling (on h)
+
+    // Measured output: timestamps+bytes of encoded frames in the last
+    // second (sliding window). A static screen still emits repeat frames
+    // every 40 ms, so the measured rate floors around 25 fps when idle.
+    private val statsLock = Any()
+    private val frameStats = ArrayDeque<Pair<Long, Int>>()
+    @Volatile private var encStartedAt = 0L
+
+    private fun pruneStats(now: Long) {
+        while (frameStats.isNotEmpty() && now - frameStats.first().first > 1000)
+            frameStats.removeFirst()
+    }
+
+    private fun statsWindowMs(now: Long): Long {
+        val elapsed = now - encStartedAt
+        return if (elapsed in 1..999) maxOf(elapsed, 200L) else 1000L
+    }
+
+    /** Measured encoded frames per second over the last second, 0 = none. */
+    val measuredFps: Int
+        get() = synchronized(statsLock) {
+            if (!encoderRunning) return 0
+            val now = android.os.SystemClock.elapsedRealtime()
+            pruneStats(now)
+            if (frameStats.isEmpty()) 0
+            else (frameStats.size * 1000L / statsWindowMs(now)).toInt()
+        }
+
+    /** Measured encoded bitrate in kbps over the last second, 0 = none. */
+    val measuredKbps: Int
+        get() = synchronized(statsLock) {
+            if (!encoderRunning) return 0
+            val now = android.os.SystemClock.elapsedRealtime()
+            pruneStats(now)
+            if (frameStats.isEmpty()) 0
+            else (frameStats.sumOf { it.second.toLong() } * 8 / statsWindowMs(now)).toInt()
+        }
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) {}
@@ -161,9 +251,14 @@ class CaptureService : Service() {
         super.onDestroy()
     }
 
-    /** width 0 stops the stream. */
-    fun setStream(w: Int, kbps: Int, fps: Int) = h.post {
-        wantW = w; this.kbps = kbps; this.fps = fps
+    /**
+     * Request a stream size box (a 0 side is derived from the panel ratio;
+     * both 0 stops the stream), bitrate and frame rate. With [fitAspect]
+     * the panel ratio is fitted inside the box, otherwise width/height are
+     * independent encoder dimensions.
+     */
+    fun setStream(w: Int, hgt: Int, kbps: Int, fps: Int, fitAspect: Boolean) = h.post {
+        wantW = w; wantH = hgt; this.kbps = kbps; this.fps = fps; this.fitAspect = fitAspect
         reconfigure()
     }
 
@@ -192,6 +287,10 @@ class CaptureService : Service() {
         surface = null
         config = null
         curKey = ""
+        curGeom = ""
+        encoderRunning = false
+        actW = 0; actH = 0; actFpsSet = 0; actKbpsSet = 0
+        synchronized(statsLock) { frameStats.clear() }
     }
 
     private fun releaseAll() {
@@ -209,32 +308,53 @@ class CaptureService : Service() {
 
     private fun reconfigure() {
         val p = projection ?: return
-        if (wantW <= 0) { stopCodec(); return }
+        if (wantW <= 0 && wantH <= 0) { stopCodec(); return }
         var newCodec: MediaCodec? = null
         var newSurface: Surface? = null
         try {
             val sz = DeviceInfo.screenSize(this)
             val srcW = if (capturedW > 0) capturedW else sz.x
             val srcH = if (capturedH > 0) capturedH else sz.y
-            // Encoders want multiples of 16
-            val tw = (minOf(wantW, srcW) / 16 * 16).coerceAtLeast(160)
-            val th = ((srcH.toLong() * tw / srcW).toInt() / 16 * 16).coerceAtLeast(160)
-            val key = "$tw:$th:$kbps:$fps"
+            // Fit the panel ratio into the requested box (16-aligned); with
+            // the aspect lock off the box is the exact encoder size. The
+            // width-only default path sizes exactly as before.
+            var fit = StreamMath.fit(wantW, wantH, srcW, srcH, fitAspect)
+            // Shrink until some AVC encoder claims the size (native panel
+            // sizes can exceed encoder limits); never crash on a big box.
+            // Legacy width-only presets (<=1440) keep their exact old size.
+            var guard = 0
+            while ((wantH > 0 || wantW > 1440 || !fitAspect) &&
+                !sizeSupported(fit.w, fit.h) && guard++ < 12) {
+                val nw = StreamMath.align16((fit.w * 0.9).toInt())
+                val nh = StreamMath.align16((fit.h * 0.9).toInt())
+                if (nw == fit.w && nh == fit.h) break
+                fit = StreamMath.Size(nw, nh)
+                if (fit.w <= 160 && fit.h <= 160) break
+            }
+            val tw = fit.w
+            val th = fit.h
+            // Keyed on the request (not the possibly shrunk actual size) so
+            // a capability shrink cannot trigger a rebuild loop.
+            val geom = "$wantW:$wantH:$fitAspect:$srcW:$srcH:$fps"
+            val key = "$geom:$kbps"
             if (key == curKey && codec != null) return
-            if (codec != null && curKey.startsWith("$tw:$th:")) {
+            if (codec != null && geom == curGeom) {
+                // Only the bitrate changed: adjust live, no rebuild.
                 try {
-                    codec!!.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, kbps * 1000) })
+                    val eff = kbps.coerceAtMost(actKbpsMax)
+                    codec!!.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, eff * 1000) })
+                    actKbpsSet = eff
                     curKey = key
                     return
                 } catch (e: Throwable) {
                     Diag.logError("encoder", "动态调整码率失败，改走重建编码器", e)
                 }
             }
-            Diag.log("encoder", "配置编码器 ${tw}x$th ${kbps}kbps ${fps}fps 源=${srcW}x$srcH 虚拟屏已存在=${display != null}")
+            Diag.log("encoder", "配置编码器 ${tw}x$th ${kbps}kbps ${fps}fps 盒子=${wantW}x$wantH 保持比例=$fitAspect 源=${srcW}x$srcH 虚拟屏已存在=${display != null}")
             val c = createEncoder(tw, th); newCodec = c
             val s = c.createInputSurface(); newSurface = s
             val oldCodec = codec; val oldSurface = surface
-            codec = c; surface = s; curKey = key; config = null
+            codec = c; surface = s; curKey = key; curGeom = geom; config = null
             c.start()
             val dpi = resources.displayMetrics.densityDpi
             val d = display
@@ -250,6 +370,10 @@ class CaptureService : Service() {
                 d.setSurface(s)
                 Diag.log("capture", "虚拟屏复用 resize=${tw}x$th 并切换编码器 surface")
             }
+            actW = tw; actH = th
+            encoderRunning = true
+            encStartedAt = android.os.SystemClock.elapsedRealtime()
+            synchronized(statsLock) { frameStats.clear() }
             // Old encoder goes away only after the display points at the new surface
             try { oldCodec?.stop() } catch (_: Throwable) {}
             try { oldCodec?.release() } catch (_: Throwable) {}
@@ -269,19 +393,20 @@ class CaptureService : Service() {
     }
 
     private fun createEncoder(w: Int, hh: Int): MediaCodec {
-        fun fmt(profile: Boolean) = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, hh).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, kbps * 1000)
-            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 5)
-            // Repeat the last frame every 40 ms while idle: tiny P-frames that push the newest image
-            // through encoder/decoder pipelines immediately instead of waiting for the next change
-            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 40_000)
-            if (Build.VERSION.SDK_INT >= 23) setInteger(MediaFormat.KEY_PRIORITY, 0) // realtime
-            if (Build.VERSION.SDK_INT >= 29) setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
-            if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LATENCY, 1)
-            if (profile) setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
-        }
+        fun fmt(profile: Boolean, fpsTry: Int, kbpsTry: Int) =
+            MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, hh).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                setInteger(MediaFormat.KEY_BIT_RATE, kbpsTry * 1000)
+                setInteger(MediaFormat.KEY_FRAME_RATE, fpsTry)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 5)
+                // Repeat the last frame every 40 ms while idle: tiny P-frames that push the newest image
+                // through encoder/decoder pipelines immediately instead of waiting for the next change
+                setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 40_000)
+                if (Build.VERSION.SDK_INT >= 23) setInteger(MediaFormat.KEY_PRIORITY, 0) // realtime
+                if (Build.VERSION.SDK_INT >= 29) setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fpsTry.toFloat())
+                if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LATENCY, 1)
+                if (profile) setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
+            }
         val c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         c.setCallback(object : MediaCodec.Callback() {
             override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {}
@@ -303,6 +428,11 @@ class CaptureService : Service() {
                             if (config == null) setConfig(w, hh, bytes(buf))
                         } else {
                             val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+                            synchronized(statsLock) {
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                frameStats.addLast(now to info.size)
+                                pruneStats(now)
+                            }
                             val lat = (System.nanoTime() / 1000 - info.presentationTimeUs) / 1000f
                             if (lat in 0f..2000f) encMs = encMs * 0.9f + lat * 0.1f
                             val msg = ByteArray(2 + info.size)
@@ -330,19 +460,51 @@ class CaptureService : Service() {
                 }
             }
         }, h)
+        // Clamp frame rate / bitrate to what this encoder claims for the
+        // size, so e.g. 120 fps degrades to the encoder's real ceiling
+        // instead of failing. KEY_FRAME_RATE and KEY_MAX_FPS_TO_ENCODER
+        // both use the clamped value.
+        var effFps = fps
+        var effKbps = kbps
+        actKbpsMax = Int.MAX_VALUE
         try {
-            c.configure(fmt(true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        } catch (e: Throwable) {
-            Diag.logError("encoder", "编码器 Baseline 配置失败，尝试默认配置", e)
-            try {
-                c.reset()
-                c.configure(fmt(false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            } catch (e2: Throwable) {
-                try { c.release() } catch (_: Throwable) {}
-                throw e2
+            val vc = c.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
+            if (vc != null) {
+                try { effFps = minOf(effFps, vc.getSupportedFrameRatesFor(w, hh).upper) } catch (_: Throwable) {}
+                try { effFps = minOf(effFps, vc.supportedFrameRates.upper) } catch (_: Throwable) {}
+                try {
+                    effKbps = effKbps.coerceIn(vc.bitrateRange.lower / 1000, vc.bitrateRange.upper / 1000)
+                    actKbpsMax = vc.bitrateRange.upper / 1000
+                } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
+        effFps = effFps.coerceAtLeast(1)
+        if (effFps != fps || effKbps != kbps)
+            Diag.log("encoder", "编码器能力钳制 ${w}x$hh 请求=${fps}fps/${kbps}kbps 实际配置=${effFps}fps/${effKbps}kbps")
+        // Downgrade ladder: requested fps (Baseline, then default profile),
+        // then 60, then 30. A rejected high-fps config must never crash or
+        // drop the connection; actFpsSet reports what really configured.
+        val ladder = listOf(effFps, 60, 30).filter { it in 1..effFps }.distinct()
+        var lastError: Throwable? = null
+        for ((i, fpsTry) in ladder.withIndex()) {
+            val profiles = if (i == 0) listOf(true, false) else listOf(false)
+            for (profile in profiles) {
+                try {
+                    c.configure(fmt(profile, fpsTry, effKbps), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                    actFpsSet = fpsTry
+                    actKbpsSet = effKbps
+                    if (fpsTry != fps)
+                        Diag.log("encoder", "编码器帧率降级 请求=${fps}fps 实际配置=${fpsTry}fps")
+                    return c
+                } catch (e: Throwable) {
+                    lastError = e
+                    Diag.logError("encoder", "编码器配置失败 ${w}x$hh ${fpsTry}fps baseline=$profile，尝试降级", e)
+                    try { c.reset() } catch (_: Throwable) {}
+                }
             }
         }
-        return c
+        try { c.release() } catch (_: Throwable) {}
+        throw lastError ?: IllegalStateException("编码器配置失败")
     }
 
     private fun bytes(b: java.nio.ByteBuffer): ByteArray {

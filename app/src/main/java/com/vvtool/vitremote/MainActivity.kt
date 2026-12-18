@@ -40,6 +40,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.slider.Slider
 
 class MainActivity : AppCompatActivity() {
 
@@ -59,6 +60,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingInstallFile: File? = null
     private var downloadCancel: AtomicBoolean? = null
     private var downloading = false
+    private var streamUiUpdating = false // programmatic sync, not a user edit
+    private var sliderDragging = false
     private val admin by lazy { ComponentName(this, AdminReceiver::class.java) }
     private val dpm by lazy { getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager }
     private lateinit var info: LinearLayout
@@ -188,6 +191,8 @@ class MainActivity : AppCompatActivity() {
             if (!has) saveMinutes(v as EditText, { prefs.autoOffMin = it }, { prefs.autoOffMin })
         }
 
+        setupStreamUi()
+
         // ---- In-app update ----
         tvUpdateState = findViewById(R.id.tvUpdateState)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
@@ -278,6 +283,237 @@ class MainActivity : AppCompatActivity() {
             set(v)
             RemoteService.instance?.onSettingsChanged()
         }
+    }
+
+    // ================= Picture / custom stream settings =================
+    // Defaults are all automatic (0): nothing here changes the stream
+    // until the user picks a preset or enters a value. Every change is
+    // persisted and applied to connected web pages immediately.
+
+    private fun setupStreamUi() {
+        findViewById<MaterialButton>(R.id.btnPresetAuto).setOnClickListener { applyPreset(0) }
+        findViewById<MaterialButton>(R.id.btnPresetNative).setOnClickListener { applyPreset(-1) }
+        findViewById<MaterialButton>(R.id.btnPreset1080).setOnClickListener { applyPreset(1080) }
+        findViewById<MaterialButton>(R.id.btnPreset720).setOnClickListener { applyPreset(720) }
+        findViewById<MaterialButton>(R.id.btnPreset540).setOnClickListener { applyPreset(540) }
+        findViewById<MaterialButton>(R.id.btnPreset360).setOnClickListener { applyPreset(360) }
+
+        val etW = findViewById<EditText>(R.id.streamW)
+        val etH = findViewById<EditText>(R.id.streamH)
+        val etFps = findViewById<EditText>(R.id.streamFps)
+        val etKbps = findViewById<EditText>(R.id.streamKbps)
+        fun EditText.onDone(save: (EditText) -> Unit) {
+            setOnEditorActionListener { v, id, _ ->
+                if (id == EditorInfo.IME_ACTION_DONE) { save(v as EditText); v.clearFocus() }
+                false
+            }
+            setOnFocusChangeListener { v, has -> if (!has) save(v as EditText) }
+        }
+        etW.onDone { saveStreamSize(it, isWidth = true) }
+        etH.onDone { saveStreamSize(it, isWidth = false) }
+        etFps.onDone { saveStreamFps(it) }
+        etKbps.onDone { saveStreamKbps(it) }
+
+        findViewById<MaterialSwitch>(R.id.swAspectLock).setOnCheckedChangeListener { _, on ->
+            if (streamUiUpdating) return@setOnCheckedChangeListener
+            prefs.aspectLock = on
+            applyStreamUi()
+        }
+        findViewById<MaterialSwitch>(R.id.swKbpsAuto).setOnCheckedChangeListener { _, on ->
+            if (streamUiUpdating) return@setOnCheckedChangeListener
+            prefs.streamKbps = if (on) 0 else autoKbpsEstimate()
+            applyStreamUi()
+        }
+
+        findViewById<MaterialSwitch>(R.id.swCursor).setOnCheckedChangeListener { _, on ->
+            if (streamUiUpdating) return@setOnCheckedChangeListener
+            val svc = RemoteService.instance
+            if (svc != null) svc.setCursorEnabled(on) else prefs.showCursor = on
+        }
+        findViewById<MaterialButton>(R.id.btnCursorSize).setOnClickListener {
+            val sizes = listOf(20, 28, 40)
+            val i = sizes.indexOf(prefs.cursorSize)
+            prefs.cursorSize = sizes[(i + 1) % sizes.size]
+            RemoteService.instance?.applyCursorSettings()
+            syncStreamUi()
+        }
+        findViewById<MaterialButton>(R.id.btnCursorColor).setOnClickListener {
+            prefs.cursorColor = (prefs.cursorColor + 1) % 5
+            RemoteService.instance?.applyCursorSettings()
+            syncStreamUi()
+        }
+
+        val slider = findViewById<Slider>(R.id.sliderFps)
+        slider.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !etFps.hasFocus()) etFps.setText(value.toInt().toString())
+        }
+        slider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(s: Slider) { sliderDragging = true }
+            override fun onStopTrackingTouch(s: Slider) {
+                sliderDragging = false
+                prefs.streamFps = s.value.toInt()
+                applyStreamUi()
+            }
+        })
+        syncStreamUi()
+    }
+
+    /** Presets are defined by the short edge; 0 = automatic, -1 = native. */
+    private fun applyPreset(shortEdge: Int) {
+        val sz = DeviceInfo.screenSize(this)
+        when {
+            shortEdge == 0 -> {
+                prefs.streamWidth = 0
+                prefs.streamHeight = 0
+            }
+            shortEdge < 0 -> {
+                // Native panel size (may exceed the 2560 protocol clamp;
+                // the encoder shrinks it if unsupported).
+                prefs.streamWidth = sz.x
+                prefs.streamHeight = sz.y
+            }
+            else -> {
+                val s = minOf(shortEdge, minOf(sz.x, sz.y))
+                if (sz.x <= sz.y) {
+                    prefs.streamWidth = s
+                    prefs.streamHeight = ((s.toLong() * sz.y + sz.x - 1) / sz.x).toInt()
+                } else {
+                    prefs.streamHeight = s
+                    prefs.streamWidth = ((s.toLong() * sz.x + sz.y - 1) / sz.y).toInt()
+                }
+            }
+        }
+        applyStreamUi()
+    }
+
+    private fun saveStreamSize(et: EditText, isWidth: Boolean) {
+        val cur = if (isWidth) prefs.streamWidth else prefs.streamHeight
+        val v = et.text.toString().toIntOrNull()
+        if (v == null || (v != 0 && v != cur && v !in StreamMath.MIN_SIDE..StreamMath.MAX_SIDE)) {
+            et.setText(cur.toString())
+            Toast.makeText(this, R.string.stream_range_size, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isWidth) prefs.streamWidth = v else prefs.streamHeight = v
+        // With the aspect lock on, editing one side fills in the other.
+        if (prefs.aspectLock && v > 0) {
+            val sz = DeviceInfo.screenSize(this)
+            if (isWidth) prefs.streamHeight = ((v.toLong() * sz.y + sz.x - 1) / sz.x).toInt()
+            else prefs.streamWidth = ((v.toLong() * sz.x + sz.y - 1) / sz.y).toInt()
+        }
+        applyStreamUi()
+    }
+
+    private fun saveStreamFps(et: EditText) {
+        val v = et.text.toString().toIntOrNull()
+        if (v == null || (v != 0 && v !in StreamMath.MIN_FPS..StreamMath.MAX_FPS)) {
+            et.setText(prefs.streamFps.toString())
+            Toast.makeText(this, R.string.stream_range_fps, Toast.LENGTH_SHORT).show()
+            return
+        }
+        prefs.streamFps = v
+        applyStreamUi()
+    }
+
+    private fun saveStreamKbps(et: EditText) {
+        if (prefs.streamKbps == 0) return // automatic: field shows the estimate
+        val v = et.text.toString().toIntOrNull()
+        if (v == null || v !in StreamMath.MIN_KBPS..StreamMath.MAX_KBPS) {
+            et.setText(prefs.streamKbps.toString())
+            Toast.makeText(this, R.string.stream_range_kbps, Toast.LENGTH_SHORT).show()
+            return
+        }
+        prefs.streamKbps = v
+        applyStreamUi()
+    }
+
+    /** Automatic-bitrate estimate for the current setting (for display and
+     *  as the starting value when the user switches automatic off). */
+    private fun autoKbpsEstimate(): Int {
+        val sz = DeviceInfo.screenSize(this)
+        val boxW = if (prefs.streamWidth > 0 || prefs.streamHeight > 0) prefs.streamWidth else 480
+        val boxH = if (prefs.streamWidth > 0 || prefs.streamHeight > 0) prefs.streamHeight else 0
+        val fit = StreamMath.fit(boxW, boxH, sz.x, sz.y, prefs.aspectLock)
+        val fps = if (prefs.streamFps > 0) prefs.streamFps else 60
+        return StreamMath.autoKbps(fit.w, fit.h, fps)
+    }
+
+    private fun applyStreamUi() {
+        RemoteService.instance?.applyStreamSettings()
+        syncStreamUi()
+    }
+
+    /** Reflect persisted settings (possibly changed from the web page) and
+     *  the actual encoder values, without disturbing an edit in progress. */
+    private fun syncStreamUi() {
+        streamUiUpdating = true
+        try {
+            fun syncEt(id: Int, value: String) {
+                val et = findViewById<EditText>(id)
+                if (!et.hasFocus() && et.text.toString() != value) et.setText(value)
+            }
+            syncEt(R.id.streamW, prefs.streamWidth.toString())
+            syncEt(R.id.streamH, prefs.streamHeight.toString())
+            syncEt(R.id.streamFps, prefs.streamFps.toString())
+            val kbpsAuto = prefs.streamKbps == 0
+            syncEt(R.id.streamKbps,
+                if (kbpsAuto) autoKbpsEstimate().toString() else prefs.streamKbps.toString())
+            findViewById<EditText>(R.id.streamKbps).isEnabled = !kbpsAuto
+            val swAspect = findViewById<MaterialSwitch>(R.id.swAspectLock)
+            if (swAspect.isChecked != prefs.aspectLock) swAspect.isChecked = prefs.aspectLock
+            val swAuto = findViewById<MaterialSwitch>(R.id.swKbpsAuto)
+            if (swAuto.isChecked != kbpsAuto) swAuto.isChecked = kbpsAuto
+            if (!sliderDragging) {
+                val slider = findViewById<Slider>(R.id.sliderFps)
+                val v = (if (prefs.streamFps > 0) prefs.streamFps else 60).toFloat()
+                if (slider.value != v) slider.value = v
+            }
+            val swCursor = findViewById<MaterialSwitch>(R.id.swCursor)
+            if (swCursor.isChecked != prefs.showCursor) swCursor.isChecked = prefs.showCursor
+            findViewById<MaterialButton>(R.id.btnCursorSize).text = getString(
+                when (prefs.cursorSize) {
+                    20 -> R.string.cursor_size_small
+                    40 -> R.string.cursor_size_large
+                    else -> R.string.cursor_size_medium
+                }
+            )
+            findViewById<MaterialButton>(R.id.btnCursorColor).text = getString(
+                when (prefs.cursorColor) {
+                    1 -> R.string.cursor_color_red
+                    2 -> R.string.cursor_color_green
+                    3 -> R.string.cursor_color_orange
+                    4 -> R.string.cursor_color_white
+                    else -> R.string.cursor_color_blue
+                }
+            )
+            findViewById<TextView>(R.id.tvStreamSummary).text = streamSummary()
+        } finally {
+            streamUiUpdating = false
+        }
+    }
+
+    private fun streamSummary(): String {
+        val auto = getString(R.string.stream_auto_value)
+        val setting = if (!prefs.hasStreamCustom) {
+            getString(R.string.stream_summary_auto)
+        } else {
+            val size = if (prefs.streamWidth > 0 || prefs.streamHeight > 0)
+                "${if (prefs.streamWidth > 0) prefs.streamWidth else auto}×" +
+                    "${if (prefs.streamHeight > 0) prefs.streamHeight else auto}"
+            else auto
+            val fps = if (prefs.streamFps > 0) "${prefs.streamFps} fps" else auto
+            val kbps = if (prefs.streamKbps > 0) "${prefs.streamKbps} kbps"
+                else getString(R.string.stream_kbps_auto_value, autoKbpsEstimate())
+            getString(R.string.stream_summary_set, size, fps, kbps)
+        }
+        val cs = CaptureService.instance
+        val actual = if (cs != null && cs.actW > 0) {
+            getString(
+                R.string.stream_summary_actual, cs.actW, cs.actH, cs.measuredFps,
+                if (cs.measuredKbps > 0) cs.measuredKbps else cs.actKbpsSet
+            )
+        } else getString(R.string.stream_summary_no_encoder)
+        return "$setting\n$actual"
     }
 
     private fun audioOk(): Boolean =
@@ -612,6 +848,7 @@ class MainActivity : AppCompatActivity() {
         btnAdmin.text = getString(if (adm) R.string.perm_on else R.string.perm_allow)
         btnAdmin.isEnabled = !adm
 
+        syncStreamUi()
         fillInfo()
     }
 
