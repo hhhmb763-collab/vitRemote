@@ -182,6 +182,10 @@ object RootShell {
      * ABS_MT raw max 20224x44480 = pixel*16 on 1264x2780). Display pixel
      * coords are rotated back to physical portrait raw coords here.
      * Fixed template, validated numbers only. Async like swipeAsync.
+     * Touch point is minimal-precise: pressure 40, touch major/minor 6 raw
+     * units (=0.375px at raw=pixel*16). Hit testing uses the point only;
+     * contact size never widens the target, this just keeps it fingertip-
+     * small and consistent with the input/accessibility channels.
      */
     fun sendeventSwipeAsync(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int,
                             dispW: Int, dispH: Int, rotation: Int): Boolean {
@@ -205,7 +209,7 @@ object RootShell {
         }
         val cmd = listOf(
             ev(3, 47, 0), ev(3, 57, 0), ev(1, 330, 1),
-            ev(3, 53, ax), ev(3, 54, ay), ev(3, 58, 80), ev(3, 48, 12), ev(0, 0, 0),
+            ev(3, 53, ax), ev(3, 54, ay), ev(3, 58, 40), ev(3, 48, 6), ev(3, 49, 6), ev(0, 0, 0),
             "sleep ${d / 1000}.${(d % 1000).toString().padStart(3, '0')}",
             moves,
             ev(3, 57, -1), ev(1, 330, 0), ev(0, 0, 0)

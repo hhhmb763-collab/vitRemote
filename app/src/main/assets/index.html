@@ -127,7 +127,8 @@ button:disabled{opacity:.45;cursor:default}
 #game-overlay{position:absolute;pointer-events:none;z-index:3;overflow:hidden}
 #game-grid{position:absolute;inset:0;display:none;background-image:linear-gradient(to right,rgba(255,82,82,.55) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,82,82,.55) 1px,transparent 1px);background-size:10% 10%}
 #calib-grid{position:absolute;inset:0;display:none;pointer-events:none;z-index:4;background-image:linear-gradient(to right,rgba(255,235,59,.7) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,235,59,.7) 1px,transparent 1px);background-size:25% 25%}
-#calib-grid::after{content:'校准九宫格：点任意交点看读数';position:absolute;left:50%;top:6px;transform:translateX(-50%);color:#ffeb3b;background:rgba(0,0,0,.6);font-size:12px;padding:2px 8px;border-radius:6px;white-space:nowrap}
+#calib-grid::before{content:'';position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#ff5252;box-shadow:0 0 0 1px #fff}
+#calib-grid::after{content:'校准九宫格：点任意交点看读数 · 红点=实际触摸点大小(约1像素)';position:absolute;left:50%;top:6px;transform:translateX(-50%);color:#ffeb3b;background:rgba(0,0,0,.6);font-size:12px;padding:2px 8px;border-radius:6px;white-space:nowrap}
 #game-grid .gl{position:absolute;font-size:10px;line-height:12px;color:#fff;background:rgba(0,0,0,.55);padding:0 3px;border-radius:3px;transform:translate(-50%,0)}
 #game-crosshair{position:absolute;inset:0;display:none}
 #game-crosshair::before{content:"";position:absolute;top:0;bottom:0;left:var(--cx,50%);width:1px;background:rgba(255,82,82,.9)}
