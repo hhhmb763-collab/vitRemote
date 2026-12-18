@@ -2,10 +2,15 @@ package com.vvtool.vitremote
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Path
+import android.graphics.Rect
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -17,8 +22,16 @@ import android.os.SystemClock
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 class RemoteService : AccessibilityService(), WebServer.Listener {
 
@@ -26,6 +39,10 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         @Volatile var instance: RemoteService? = null
             private set
         @Volatile var lastError: String? = null
+
+        const val CH_A11Y = "无障碍"
+        const val CH_ROOT = "Root"
+        const val CH_SYS = "系统"
 
         /** First byte is the type: 1 = live frame, 2 = full screenshot. Rest is JPEG. */
         fun jpeg(b: Bitmap, q: Int, type: Int): ByteArray {
@@ -36,47 +53,74 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         }
     }
 
+    /** Result of one control action: ok, Chinese message, channel that did it. */
+    private data class Res(val ok: Boolean, val m: String, val ch: String)
+
     private var server: WebServer? = null
     private lateinit var prefs: Prefs
     private val main = Handler(Looper.getMainLooper())
     private val capThread = HandlerThread("vit-cap").apply { start() }
     private val cap = Handler(capThread.looper)
+    private val bgThread = HandlerThread("vit-bg").apply { start() }
+    private val bg = Handler(bgThread.looper)
 
-    // Typing state: the node's text can lag behind fast keystrokes, so build on what we last set
+    // Typing cache: the node's text/selection can lag behind fast keystrokes,
+    // so build on what we last set (only for a short window).
     private var typedText: String? = null
+    private var typedSelStart = 0
+    private var typedSelEnd = 0
     private var typedAt = 0L
     @Volatile private var lastLive: ByteArray? = null
     @Volatile private var videoFailed = false
+    @Volatile private var foregroundPkg = ""
     private var lastConsentAsk = 0L
     private val startedAt = SystemClock.elapsedRealtime()
 
+    // Server timers / screen wake state
+    @Volatile private var serverStartedAt = 0L
+    @Volatile private var autoOffGen = 0
+    private var keepLock: PowerManager.WakeLock? = null
+    private val keepLockSync = Any()
+    private var lastConnectToastAt = 0L
+    private var lastDisconnectToastAt = 0L
+
     // Accessibility screenshot loop state (only touched on the cap thread)
     private var capturing = false
-    private val fullWaiters = ArrayList<WebServer.Client>()
+    private class ShotWaiter(val client: WebServer.Client, val cb: ((Boolean, String) -> Unit)?)
+    private val fullWaiters = ArrayList<ShotWaiter>()
 
     val running get() = server != null
     val clientCount get() = server?.clients?.size ?: 0
 
     override fun onServiceConnected() {
         Diag.init(this)
-        // prefs is set below; root channel check happens after applyConfig
+        Uploads.init(this)
         instance = this
         prefs = Prefs(this)
         Diag.log("service", "无障碍服务已连接，Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT}")
         applyConfig()
+        bg.postDelayed(idleWatchdog, 20000)
         if (prefs.rootEnabled) Thread {
             val ok = RootShell.check()
             Diag.log("控制", "输入通道=${if (ok) "root（实时拖拽仍走无障碍）" else "无障碍（root 不可用已回退）"}")
         }.start()
     }
 
-    override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+        if (e?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg = e.packageName?.toString()
+            if (!pkg.isNullOrBlank()) foregroundPkg = pkg
+        }
+    }
 
     override fun onInterrupt() {}
 
     override fun onDestroy() {
         stopServer()
+        releaseKeepScreen()
+        bg.removeCallbacksAndMessages(null)
         capThread.quitSafely()
+        bgThread.quitSafely()
         main.removeCallbacksAndMessages(null)
         // On rebind the new instance may be assigned before the old one is destroyed
         if (instance === this) instance = null
@@ -90,10 +134,15 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         if (!prefs.enabled) { Diag.log("server", "网页服务器开关已关，不启动"); return }
         try {
             val html = assets.open("index.html").use { it.readBytes() }
-            server = WebServer(prefs.port, prefs.pin, html, this).also { it.start() }
+            server = WebServer(prefs.port, prefs.pin, prefs.strongPin, html, this).also { it.start() }
             lastError = null
+            serverStartedAt = SystemClock.elapsedRealtime()
             Diag.log("server", "网页服务器已启动 端口=${prefs.port} 地址=${Prefs.localIps().joinToString(",")} " +
                 "PIN模式=${if (prefs.strongPin) "增强16位" else "6位数字"}")
+            scheduleAutoOff()
+            updateKeepScreen()
+            // Background update hint for the web page; failure never affects streaming
+            if (prefs.autoUpdate) Updater.checkAsync(this, false)
         } catch (e: Exception) {
             server = null
             lastError = "端口 ${prefs.port} 打开失败（可能被占用）：${e.message}"
@@ -104,21 +153,152 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     }
 
     private fun stopServer() {
+        autoOffGen++
+        bg.removeCallbacks(autoOffRunnable)
         if (server != null) Diag.log("server", "网页服务器已停止")
         server?.stop()
         server = null
+        CaptureService.instance?.stopAudio()
+        updateKeepScreen()
+    }
+
+    /** Settings that apply live without restarting (and disconnecting) the server. */
+    fun onSettingsChanged() {
+        if (!::prefs.isInitialized) return
+        updateKeepScreen()
+        scheduleAutoOff()
+        if (prefs.autoUpdate) Updater.checkAsync(this, false)
+    }
+
+    // ================= Timers: idle disconnect + auto-off =================
+
+    private val idleWatchdog = object : Runnable {
+        override fun run() {
+            try {
+                val idleMin = if (::prefs.isInitialized) prefs.idleMin else 0
+                if (idleMin > 0) {
+                    val limit = idleMin * 60000L
+                    val now = System.currentTimeMillis()
+                    server?.clients?.forEach { c ->
+                        if (now - c.lastControlAt > limit) {
+                            Diag.log("client", "客户端空闲超过 $idleMin 分钟无控制指令，自动断开 来源=${c.addr}")
+                            c.send(DeviceInfo.toJson(mapOf(
+                                "t" to "err",
+                                "m" to "超过 $idleMin 分钟无操作，已自动断开连接"
+                            )))
+                            c.close()
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+            bg.postDelayed(this, 20000)
+        }
+    }
+
+    private val autoOffRunnable = Runnable {
+        val gen = autoOffGen
+        if (server == null) return@Runnable
+        Diag.log("server", "网页服务器已按定时自动关闭（${prefs.autoOffMin} 分钟）")
+        notifyAll("err", "服务器已按定时自动关闭")
+        main.post {
+            if (gen != autoOffGen) return@post
+            prefs.enabled = false
+            Toast.makeText(this, "vitRemote 网页服务器已按定时自动关闭", Toast.LENGTH_LONG).show()
+            applyConfig()
+        }
+    }
+
+    private fun scheduleAutoOff() {
+        bg.removeCallbacks(autoOffRunnable)
+        if (server == null || !::prefs.isInitialized || prefs.autoOffMin <= 0) return
+        val deadline = serverStartedAt + prefs.autoOffMin * 60000L
+        val remain = deadline - SystemClock.elapsedRealtime()
+        // Already past the deadline (setting shortened while running): give a
+        // short grace period instead of cutting the connection instantly.
+        bg.postDelayed(autoOffRunnable, if (remain > 0) remain else 10000)
+    }
+
+    // ================= Screen wake / keep-on =================
+
+    private fun screenOn(): Boolean =
+        (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
+
+    private fun locked(): Boolean =
+        (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+
+    @Suppress("DEPRECATION")
+    private fun wakeScreen() {
+        if (screenOn()) return
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        pm.newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                PowerManager.ON_AFTER_RELEASE, "vit:wake"
+        ).acquire(3000)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun updateKeepScreen() {
+        synchronized(keepLockSync) {
+            val want = ::prefs.isInitialized && prefs.keepScreenOn && clientCount > 0
+            if (want) {
+                if (keepLock == null) {
+                    val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    keepLock = pm.newWakeLock(
+                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ON_AFTER_RELEASE,
+                        "vit:keep"
+                    ).apply { setReferenceCounted(false) }
+                }
+                if (keepLock?.isHeld != true) {
+                    try { keepLock?.acquire() } catch (_: Exception) {}
+                    Diag.log("server", "保持亮屏已生效（有客户端连接）")
+                }
+            } else if (keepLock?.isHeld == true) {
+                try { keepLock?.release() } catch (_: Exception) {}
+                Diag.log("server", "保持亮屏已释放")
+            }
+        }
+    }
+
+    private fun releaseKeepScreen() {
+        synchronized(keepLockSync) {
+            if (keepLock?.isHeld == true) try { keepLock?.release() } catch (_: Exception) {}
+            keepLock = null
+        }
+    }
+
+    private fun toastThrottled(connect: Boolean, msg: String) {
+        main.post {
+            val now = SystemClock.elapsedRealtime()
+            if (connect) {
+                if (now - lastConnectToastAt < 3000) return@post
+                lastConnectToastAt = now
+            } else {
+                if (now - lastDisconnectToastAt < 3000) return@post
+                lastDisconnectToastAt = now
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
     }
 
     // ================= WebSocket =================
 
     override fun onOpen(c: WebServer.Client) {
-        Diag.log("client", "网页客户端已连接 ${c.addr} 当前=${clientCount}")
-        c.send(info())
+        Diag.log("client", "网页客户端已连接 ${c.addr} 当前=$clientCount")
+        if (prefs.wakeOnConnect && !screenOn()) {
+            wakeScreen()
+            Diag.log("client", "客户端连接，唤醒屏幕")
+        }
+        updateKeepScreen()
+        toastThrottled(true, "vitRemote 网页客户端已连接（当前 $clientCount 个）")
+        c.send(info(c))
     }
 
     override fun onClose(c: WebServer.Client, reason: String) {
-        Diag.log("client", "网页客户端已断开 ${c.addr} 原因=$reason 当前=${clientCount}")
-        cap.post { fullWaiters.remove(c) }
+        Diag.log("client", "网页客户端已断开 ${c.addr} 原因=$reason 当前=$clientCount")
+        cap.post { fullWaiters.removeAll { it.client === c } }
+        if (server?.clients?.none { it.audioOn } != false) CaptureService.instance?.stopAudio()
+        updateKeepScreen()
+        toastThrottled(false, "vitRemote 网页客户端已断开（当前 $clientCount 个）")
         updateCapture()
     }
 
@@ -128,7 +308,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
             videoFailed = true
             Diag.log("capture", "切换到 JPEG 截图回退：$msg")
             notifyAll("err", msg)
-            server?.clients?.forEach { it.send(info()) }
+            server?.clients?.forEach { it.send(info(it)) }
         }
         if (Build.VERSION.SDK_INT >= 30) cap.post { capture() }
     }
@@ -137,27 +317,106 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         if (videoFailed) {
             videoFailed = false
             Diag.log("capture", "视频编码恢复，退出 JPEG 回退")
-            server?.clients?.forEach { it.send(info()) }
+            server?.clients?.forEach { it.send(info(it)) }
         }
     }
 
+    fun broadcastAudio(data: ByteArray) {
+        server?.clients?.forEach { if (it.audioOn) it.sendBin(data) }
+    }
+
+    fun onAudioFailed(msg: String) {
+        server?.clients?.forEach { it.audioOn = false }
+        notifyAll("err", msg)
+        server?.clients?.forEach { it.send(info(it)) }
+    }
+
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+    } catch (_: Exception) { "" }
+
+    private fun captureMode() = when {
+        CaptureService.instance != null && !videoFailed -> "H.264 视频"
+        CaptureService.instance != null -> "JPEG 截图（视频失败回退）"
+        Build.VERSION.SDK_INT >= 30 -> "JPEG 截图（开启屏幕采集后为视频）"
+        else -> "需要屏幕采集授权"
+    }
+
+    private fun info(c: WebServer.Client? = null): String {
+        val sz = DeviceInfo.screenSize(this)
+        val latest = Updater.last?.latestVersion ?: prefs.lastKnownLatest
+        val ver = appVersion()
+        return DeviceInfo.json(
+            this, mapOf(
+                "clients" to clientCount,
+                "svcUptime" to (SystemClock.elapsedRealtime() - startedAt) / 1000,
+                "capture" to captureMode(),
+                "video" to (CaptureService.instance != null && !videoFailed),
+                "encMs" to (CaptureService.instance?.encMs?.toInt() ?: 0),
+                "touch" to (Build.VERSION.SDK_INT >= 26),
+                "w" to sz.x, "h" to sz.y,
+                "ver" to ver,
+                "screenOn" to screenOn(),
+                "locked" to locked(),
+                "orientation" to if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+                    "landscape" else "portrait",
+                "foreground" to foregroundPkg,
+                "rootOn" to prefs.rootEnabled,
+                "rootAvail" to RootShell.available,
+                "strongPin" to prefs.strongPin,
+                "audioOn" to (c?.audioOn ?: (server?.clients?.any { it.audioOn } == true)),
+                "idleMin" to prefs.idleMin,
+                "autoOffMin" to prefs.autoOffMin,
+                "wakeOnConnect" to prefs.wakeOnConnect,
+                "keepScreenOn" to prefs.keepScreenOn,
+                "updateAvailable" to (latest.isNotEmpty() && Updater.isNewer(latest, ver)),
+                "latestVersion" to latest
+            )
+        )
+    }
+
+    private fun err(c: WebServer.Client, m: String) =
+        c.send(DeviceInfo.toJson(mapOf("t" to "err", "m" to m)))
+
+    fun notifyAll(type: String, m: String) {
+        val s = DeviceInfo.toJson(mapOf("t" to type, "m" to m))
+        server?.clients?.forEach { it.send(s) }
+    }
+
+    private fun rootActive() = prefs.rootEnabled && RootShell.available
+
+    private fun px(v: Int, max: Int) = (v.coerceIn(0, 10000) * (max - 1) / 10000f).toInt()
+
+    // ================= Legacy single-char protocol (kept compatible) =================
+
     override fun onText(c: WebServer.Client, msg: String) {
         if (msg.isEmpty()) return
+        if (msg.startsWith("J:")) {
+            handleJson(c, msg.substring(2))
+            return
+        }
         val arg = if (msg.length > 2) msg.substring(2) else ""
         try {
-            if (msg[0] in "atlse") typedText = null // focus/content may change
+            // Control commands reset the idle timer; heartbeat/info/diag/stream do not
+            if (msg[0] in "atlsevxbPcdmu") c.lastControlAt = System.currentTimeMillis()
+            if (msg[0] in "atlsdP") typedText = null // focus/content may change
             when (msg[0]) {
-                'a' -> globalAct(c, arg)
-                't' -> { val p = nums(arg); if (!rootTap(p[0], p[1])) gesture(p[0], p[1], p[0], p[1], 40) }
-                'l' -> { val p = nums(arg); if (!rootSwipe(p[0], p[1], p[0], p[1], 700)) gesture(p[0], p[1], p[0], p[1], 700) }
-                's' -> { val p = nums(arg); if (!rootSwipe(p[0], p[1], p[2], p[3], p.getOrElse(4) { 250 })) gesture(p[0], p[1], p[2], p[3], p.getOrElse(4) { 250 }) }
-                'v' -> volume(arg)
-                'x' -> { val s = msg.substring(2); if (!(rootActive() && RootShell.textAscii(s))) type(c) { it + s } }
-                'b' -> if (rootActive()) RootShell.key(67) else type(c) { if (it.isEmpty()) it else it.substring(0, it.offsetByCodePoints(it.length, -1)) }
-                'P' -> powerKey()
-                'e' -> if (rootActive()) RootShell.key(66) else imeEnter(c)
-                'i' -> c.send(info())
-                'c' -> requestFull(c)
+                'a' -> { val r = globalAct(arg, legacyPower = true); if (!r.ok) err(c, r.m) }
+                't' -> { val p = nums(arg); tapLegacy(p[0], p[1]) }
+                'l' -> { val p = nums(arg); longLegacy(p[0], p[1]) }
+                's' -> {
+                    val p = nums(arg)
+                    val ms = p.getOrElse(4) { 250 }
+                    if (!rootSwipe(p[0], p[1], p[2], p[3], ms))
+                        gesture10000(p[0], p[1], p[2], p[3], ms, easeIn = true) {}
+                }
+                'v' -> volumeAct(arg)
+                'x' -> { val r = insertText(msg.substring(2)); if (!r.ok) err(c, r.m) }
+                'b' -> { val r = backspaceAct(1); if (!r.ok) err(c, r.m) }
+                'P' -> { val r = powerToggle(); if (!r.ok) err(c, r.m) }
+                'e' -> { val r = enterAct(); if (!r.ok) err(c, r.m) }
+                'i' -> c.send(info(c))
+                'c' -> requestFull(c, null)
                 'd' -> { val p = nums(arg); touch(0, p[0], p[1]) }
                 'm' -> { val p = nums(arg); touch(1, p[0], p[1]) }
                 'u' -> { val p = nums(arg); touch(2, p[0], p[1]) }
@@ -178,6 +437,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                     }
                     updateCapture()
                 }
+                'K' -> sendKeyframe(c) // resend encoder config + request IDR for this client
                 'p' -> c.send("{\"t\":\"pong\"}")
                 'g' -> c.send(DeviceInfo.toJson(mapOf("t" to "diag", "m" to Diag.recent(80))))
             }
@@ -189,147 +449,765 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
 
     private fun nums(s: String) = s.split(',').map { it.trim().toInt() }
 
-    private fun rootActive() = prefs.rootEnabled && RootShell.available
-
-    private fun px(v: Int, max: Int) = (v.coerceIn(0, 10000) * (max - 1) / 10000f).toInt()
-
     private fun rootTap(x: Int, y: Int): Boolean {
         if (!rootActive()) return false
         val sz = DeviceInfo.screenSize(this)
-        RootShell.tap(px(x, sz.x), px(y, sz.y)); return true
+        return RootShell.tap(px(x, sz.x), px(y, sz.y))
     }
 
     private fun rootSwipe(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int): Boolean {
         if (!rootActive()) return false
         val sz = DeviceInfo.screenSize(this)
-        RootShell.swipe(px(x1, sz.x), px(y1, sz.y), px(x2, sz.x), px(y2, sz.y), ms); return true
+        return RootShell.swipe(px(x1, sz.x), px(y1, sz.y), px(x2, sz.x), px(y2, sz.y), ms)
     }
 
-    private fun err(c: WebServer.Client, m: String) = c.send(DeviceInfo.toJson(mapOf("t" to "err", "m" to m)))
-
-    fun notifyAll(type: String, m: String) {
-        val s = DeviceInfo.toJson(mapOf("t" to type, "m" to m))
-        server?.clients?.forEach { it.send(s) }
+    private fun tapLegacy(x: Int, y: Int) {
+        if (!rootTap(x, y)) gesture10000(x, y, x, y, 40, easeIn = false) {}
     }
 
-    private fun captureMode() = when {
-        CaptureService.instance != null && !videoFailed -> "H.264 视频"
-        CaptureService.instance != null -> "JPEG 截图（视频失败回退）"
-        Build.VERSION.SDK_INT >= 30 -> "JPEG 截图（开启屏幕采集后为视频）"
-        else -> "需要屏幕采集授权"
+    private fun longLegacy(x: Int, y: Int) {
+        if (!rootSwipe(x, y, x, y, 700)) gesture10000(x, y, x, y, 700, easeIn = false) {}
     }
 
-    private fun info(): String {
-        val sz = DeviceInfo.screenSize(this)
-        return DeviceInfo.json(
-            this, mapOf(
-                "clients" to clientCount,
-                "svcUptime" to (SystemClock.elapsedRealtime() - startedAt) / 1000,
-                "capture" to captureMode(),
-                "video" to (CaptureService.instance != null && !videoFailed),
-                "encMs" to (CaptureService.instance?.encMs?.toInt() ?: 0),
-                "touch" to (Build.VERSION.SDK_INT >= 26),
-                "w" to sz.x, "h" to sz.y,
-                "ver" to (try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" })
-            )
-        )
+    /** Resend the encoder config to one client and request an IDR frame. */
+    private fun sendKeyframe(c: WebServer.Client): Res {
+        val cs = CaptureService.instance
+            ?: return Res(false, "尚未开启屏幕采集，暂无视频流", CH_SYS)
+        val cfg = cs.config
+        if (cfg != null) c.queueVideo(cfg, false, true)
+        cs.requestKeyFrame()
+        return if (cfg != null) Res(true, "已重发编码配置并请求关键帧", CH_SYS)
+        else Res(false, "编码器尚未就绪，已请求关键帧", CH_SYS)
+    }
+
+    // ================= JSON protocol: J:{id,a,...} -> {"t":"ack",...} =================
+    // Coordinates are 0..10000 integers. Every command gets exactly one ack
+    // with a Chinese result and the channel that performed it. Logs record the
+    // action name only — never typed text, clipboard or UI content.
+
+    private fun ack(c: WebServer.Client, id: Long, r: Res, data: JSONObject? = null) {
+        val o = JSONObject()
+            .put("t", "ack").put("id", id).put("ok", r.ok).put("m", r.m).put("ch", r.ch)
+        if (data != null) o.put("data", data)
+        c.send(o.toString())
+    }
+
+    private fun handleJson(c: WebServer.Client, json: String) {
+        var id = -1L
+        var action = ""
+        val sent = AtomicBoolean(false)
+        fun done(r: Res, data: JSONObject? = null) {
+            if (!sent.compareAndSet(false, true)) return
+            if (!r.ok) Diag.log("control", "J指令 $action 失败 通道=${r.ch} 原因=${r.m}")
+            ack(c, id, r, data)
+        }
+        try {
+            val o = JSONObject(json)
+            id = o.optLong("id", -1)
+            action = o.optString("a")
+            // Idle timer: everything except info/diag/keyframe counts as control
+            if (action !in setOf("info", "diag", "keyframe"))
+                c.lastControlAt = System.currentTimeMillis()
+            if (action in setOf("tap", "long", "drag", "swipe", "pinch", "global", "key", "combo", "tapText"))
+                typedText = null
+
+            fun xi(name: String): Int? =
+                if (o.has(name)) o.optInt(name).coerceIn(0, 10000) else null
+            fun msOf(def: Int): Int = o.optInt("ms", def).coerceIn(16, 5000)
+            fun needXY(): Pair<Int, Int>? {
+                val x = xi("x"); val y = xi("y")
+                if (x == null || y == null) { done(Res(false, "参数缺失：需要 x、y 坐标", CH_SYS)); return null }
+                return x to y
+            }
+            fun needXY2(): IntArray? {
+                val v = intArrayOf(xi("x1") ?: -1, xi("y1") ?: -1, xi("x2") ?: -1, xi("y2") ?: -1)
+                if (v.any { it < 0 }) { done(Res(false, "参数缺失：需要 x1、y1、x2、y2 坐标", CH_SYS)); return null }
+                return v
+            }
+            // Gesture with ack from the dispatch callback; root swipe as fallback
+            fun gestureAck(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int, easeIn: Boolean, okMsg: String) {
+                gesture10000(x1, y1, x2, y2, ms, easeIn) { ok ->
+                    if (ok) done(Res(true, okMsg, CH_A11Y))
+                    else bg.post { // root fallback is synchronous; keep it off the main thread
+                        if (rootSwipe(x1, y1, x2, y2, ms))
+                            done(Res(true, "$okMsg（无障碍手势失败，已用 Root 回退）", CH_ROOT))
+                        else done(Res(false, "手势执行失败（被系统取消）", CH_A11Y))
+                    }
+                }
+            }
+
+            when (action) {
+                "tap" -> {
+                    val (x, y) = needXY() ?: return
+                    if (rootTap(x, y)) done(Res(true, "已点击", CH_ROOT))
+                    else gestureAck(x, y, x, y, 40, false, "已点击")
+                }
+                "long" -> {
+                    val (x, y) = needXY() ?: return
+                    val ms = msOf(600)
+                    if (rootSwipe(x, y, x, y, ms)) done(Res(true, "已长按", CH_ROOT))
+                    else gestureAck(x, y, x, y, ms, false, "已长按")
+                }
+                "drag" -> {
+                    val v = needXY2() ?: return
+                    gestureAck(v[0], v[1], v[2], v[3], msOf(600), false, "已拖拽")
+                }
+                "swipe" -> {
+                    val v = needXY2() ?: return
+                    gestureAck(v[0], v[1], v[2], v[3], msOf(300), true, "已滑动")
+                }
+                "pinch" -> {
+                    val (x, y) = needXY() ?: return
+                    val scale = o.optDouble("scale", 1.0)
+                    if (scale.isNaN() || scale <= 0.05 || scale > 20 || kotlin.math.abs(scale - 1.0) < 0.01) {
+                        done(Res(false, "缩放比例无效", CH_SYS)); return
+                    }
+                    pinchGesture(x, y, scale, msOf(500)) { ok ->
+                        done(if (ok) Res(true, if (scale > 1) "已双指张开" else "已双指捏合", CH_A11Y)
+                        else Res(false, "双指手势执行失败（被系统取消）", CH_A11Y))
+                    }
+                }
+                "global" -> done(globalAct(o.optString("name"), legacyPower = false))
+                "volume" -> done(volumeAct(o.optString("name")))
+                "power" -> done(powerToggle())
+                "wake" -> done(wakeAct())
+                "text" -> {
+                    val s = o.optString("s")
+                    if (s.isEmpty()) done(Res(false, "文本为空", CH_SYS))
+                    else if (s.length > 20000) done(Res(false, "文本太长（上限 20000 字）", CH_SYS))
+                    else done(insertText(s))
+                }
+                "backspace" -> done(backspaceAct(o.optInt("n", 1).coerceIn(1, 1000)))
+                "enter" -> done(enterAct())
+                "key" -> done(keyAct(o.optString("name")))
+                "combo" -> {
+                    val arr = o.optJSONArray("keys")
+                    val keys = ArrayList<String>()
+                    if (arr != null) for (i in 0 until arr.length()) keys += arr.optString(i)
+                    if (keys.isEmpty()) done(Res(false, "参数缺失：需要 keys 数组", CH_SYS))
+                    else done(comboAct(keys))
+                }
+                "ui" -> {
+                    val data = uiData()
+                    if (data == null) done(Res(false, "读不到当前界面（窗口可能不可见）", CH_A11Y))
+                    else done(Res(true, "已读取界面文字", CH_A11Y), data)
+                }
+                "find" -> {
+                    val s = o.optString("s")
+                    if (s.isEmpty()) { done(Res(false, "查找文字为空", CH_SYS)); return }
+                    val (nodes, count) = findData(s)
+                    done(Res(true, "找到 $count 个匹配", CH_A11Y),
+                        JSONObject().put("count", count).put("nodes", nodes).put("matches", nodes))
+                }
+                "tapText" -> {
+                    val s = o.optString("s")
+                    if (s.isEmpty()) { done(Res(false, "查找文字为空", CH_SYS)); return }
+                    tapTextAct(s) { r -> done(r) }
+                }
+                "waitText" -> {
+                    val s = o.optString("s")
+                    if (s.isEmpty()) { done(Res(false, "查找文字为空", CH_SYS)); return }
+                    val timeout = o.optInt("timeoutMs", 10000).coerceIn(0, 30000)
+                    bg.post {
+                        val deadline = SystemClock.elapsedRealtime() + timeout
+                        while (true) {
+                            val count = findCount(s)
+                            if (count > 0) {
+                                val first = findData(s).first.optJSONObject(0)
+                                done(Res(true, "已出现匹配文字", CH_A11Y),
+                                    JSONObject().put("found", true).put("count", count)
+                                        .put("node", first ?: JSONObject.NULL))
+                                break
+                            }
+                            if (SystemClock.elapsedRealtime() >= deadline) {
+                                done(Res(false, "等待超时，未出现匹配文字", CH_A11Y))
+                                break
+                            }
+                            try { Thread.sleep(300) } catch (_: InterruptedException) {
+                                done(Res(false, "等待已取消", CH_A11Y)); break
+                            }
+                        }
+                    }
+                }
+                "scrollText" -> {
+                    val s = o.optString("s")
+                    if (s.isEmpty()) { done(Res(false, "查找文字为空", CH_SYS)); return }
+                    val max = o.optInt("max", 10).coerceIn(1, 30)
+                    bg.post {
+                        var found = findCount(s) > 0
+                        var tries = 0
+                        while (!found && tries < max) {
+                            tries++
+                            val latch = CountDownLatch(1)
+                            gesture10000(5000, 7500, 5000, 3000, 350, easeIn = false) { latch.countDown() }
+                            latch.await(3, TimeUnit.SECONDS)
+                            try { Thread.sleep(600) } catch (_: InterruptedException) { break }
+                            found = findCount(s) > 0
+                        }
+                        if (found) {
+                            val first = findData(s).first.optJSONObject(0)
+                            done(Res(true, "已找到匹配文字（上滑 $tries 次）", CH_A11Y),
+                                JSONObject().put("found", true).put("tries", tries)
+                                    .put("node", first ?: JSONObject.NULL))
+                        } else done(Res(false, "上滑 $max 次仍未找到匹配文字", CH_A11Y),
+                            JSONObject().put("found", false).put("tries", tries))
+                    }
+                }
+                "clipGet" -> main.post {
+                    try {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val clip = cm.primaryClip
+                        val text = if (clip != null && clip.itemCount > 0)
+                            clip.getItemAt(0).coerceToText(this)?.toString() else null
+                        if (text.isNullOrEmpty()) {
+                            // Android 10+: background apps usually cannot read the clipboard
+                            done(Res(false,
+                                "读不到剪贴板：可能为空，或被系统限制后台读取（打开 vitRemote 界面后再试）",
+                                CH_SYS))
+                        } else {
+                            done(Res(true, "已读取剪贴板", CH_SYS),
+                                JSONObject().put("text", text))
+                        }
+                    } catch (e: Exception) {
+                        done(Res(false, "读取剪贴板失败：${e.message ?: e.javaClass.simpleName}", CH_SYS))
+                    }
+                }
+                "clipSet" -> {
+                    val s = o.optString("s")
+                    if (s.length > 100000) { done(Res(false, "文本太长（上限 100000 字）", CH_SYS)); return }
+                    main.post {
+                        try {
+                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("vitRemote", s))
+                            done(Res(true, "已写入手机剪贴板", CH_SYS))
+                        } catch (e: Exception) {
+                            done(Res(false, "写入剪贴板失败：${e.message ?: e.javaClass.simpleName}", CH_SYS))
+                        }
+                    }
+                }
+                "shot" -> {
+                    if (Build.VERSION.SDK_INT < 30) {
+                        done(Res(false, "全分辨率截图需要 Android 11+", CH_SYS)); return
+                    }
+                    requestFull(c) { ok, m -> done(Res(ok, m, CH_A11Y)) }
+                }
+                "audio" -> {
+                    val on = o.optBoolean("on", false)
+                    if (!on) {
+                        c.audioOn = false
+                        if (server?.clients?.none { it.audioOn } != false)
+                            CaptureService.instance?.stopAudio()
+                        done(Res(true, "声音传输已关闭", CH_SYS))
+                    } else {
+                        val cs = CaptureService.instance
+                        if (cs == null) {
+                            done(Res(false, "尚未开启屏幕采集，请先在手机上允许屏幕采集", CH_SYS))
+                        } else {
+                            val (ok, m) = cs.startAudio()
+                            if (ok) c.audioOn = true
+                            done(Res(ok, m, CH_SYS))
+                        }
+                    }
+                }
+                "keyframe" -> done(sendKeyframe(c))
+                "openUpload" -> {
+                    val (ok, m) = Uploads.openLastApk(this)
+                    done(Res(ok, m, CH_SYS))
+                }
+                "diag" -> done(Res(true, "已读取诊断日志", CH_SYS),
+                    JSONObject().put("m", Diag.recent(80)).put("log", Diag.recent(80)).put("text", Diag.recent(80)))
+                "info" -> done(Res(true, "已读取设备信息", CH_SYS), JSONObject(info(c)))
+                else -> done(Res(false, "未知动作：$action", CH_SYS))
+            }
+        } catch (e: Exception) {
+            Diag.logError("control", "J指令异常 动作=$action", e)
+            done(Res(false, "操作失败：" + (e.message ?: e.javaClass.simpleName), CH_SYS))
+        }
     }
 
     // ================= Actions =================
 
-    private fun globalAct(c: WebServer.Client, a: String) {
+    private fun globalAct(a: String, legacyPower: Boolean): Res {
+        // Power dialog vs power toggle: the legacy page's power button toggles
+        // the screen; the JSON "global power" opens the system power menu.
+        if (a == "power") {
+            if (legacyPower) return powerToggle()
+            if (performGlobalAction(GLOBAL_ACTION_POWER_DIALOG))
+                return Res(true, "已打开电源菜单", CH_A11Y)
+            if (rootActive() && RootShell.keyLong(26))
+                return Res(true, "已打开电源菜单", CH_ROOT)
+            return Res(false, "此设备不支持打开电源菜单", CH_A11Y)
+        }
+        if (a == "lock") return lockAct()
+        if (a == "shot") {
+            if (Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT))
+                return Res(true, "已系统截图（保存在手机相册）", CH_A11Y)
+            if (rootActive() && RootShell.key(120))
+                return Res(true, "已系统截图（保存在手机相册）", CH_ROOT)
+            return Res(false, "此设备不支持系统截图", CH_A11Y)
+        }
         val id = when (a) {
             "back" -> GLOBAL_ACTION_BACK
             "home" -> GLOBAL_ACTION_HOME
             "recents" -> GLOBAL_ACTION_RECENTS
             "notif" -> GLOBAL_ACTION_NOTIFICATIONS
             "qs" -> GLOBAL_ACTION_QUICK_SETTINGS
-            "power" -> GLOBAL_ACTION_POWER_DIALOG
-            "lock" -> if (Build.VERSION.SDK_INT >= 28) GLOBAL_ACTION_LOCK_SCREEN else -1
-            "shot" -> if (Build.VERSION.SDK_INT >= 28) GLOBAL_ACTION_TAKE_SCREENSHOT else -1
             else -> -1
         }
-        val keyCode = when (a) {
-            "back" -> 4; "home" -> 3; "recents" -> 187; "power" -> 26; else -> -1
-        }
-        if (rootActive() && keyCode > 0) { RootShell.key(keyCode); return }
-        if (id < 0 || !performGlobalAction(id)) err(c, "此设备不支持该操作：$a")
+        if (id < 0) return Res(false, "未知系统动作：$a", CH_SYS)
+        val keyCode = when (a) { "back" -> 4; "home" -> 3; "recents" -> 187; else -> -1 }
+        if (rootActive() && keyCode > 0 && RootShell.key(keyCode))
+            return Res(true, "已执行", CH_ROOT)
+        return if (performGlobalAction(id)) Res(true, "已执行", CH_A11Y)
+        else Res(false, "此设备不支持该操作：$a", CH_A11Y)
     }
 
-    /** Coordinates are on a 0..10000 scale of the screen width/height. */
-    private fun gesture(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int) {
-        val sz = DeviceInfo.screenSize(this)
-        fun fx(v: Int) = (v.coerceIn(0, 10000) * (sz.x - 1) / 10000f)
-        fun fy(v: Int) = (v.coerceIn(0, 10000) * (sz.y - 1) / 10000f)
-        val path = Path().apply { moveTo(fx(x1), fy(y1)); lineTo(fx(x2), fy(y2)) }
-        val stroke = GestureDescription.StrokeDescription(path, 0, ms.coerceIn(1, 5000).toLong())
-        dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+    private fun lockAct(): Res {
+        if (!screenOn()) return Res(true, "屏幕已熄灭", CH_SYS)
+        if (rootActive() && RootShell.key(26)) return Res(true, "已熄屏锁定", CH_ROOT)
+        if (Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN))
+            return Res(true, "已熄屏锁定", CH_A11Y)
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+        if (dpm.isAdminActive(android.content.ComponentName(this, AdminReceiver::class.java))) {
+            dpm.lockNow()
+            return Res(true, "已熄屏锁定", CH_SYS)
+        }
+        performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+        return Res(false, "先在 vitRemote 里开启「锁屏」权限才能熄屏", CH_SYS)
     }
 
-    private fun volume(a: String) {
-        if (rootActive()) {
-            RootShell.key(when (a) { "up" -> 24; "down" -> 25; else -> 164 }); return
+    private fun wakeAct(): Res {
+        if (screenOn()) return Res(true, "屏幕已亮", CH_SYS)
+        if (rootActive() && RootShell.key(26)) {
+            return Res(true, if (locked()) "已唤醒屏幕（锁屏状态，需在手机上解锁）" else "已唤醒屏幕", CH_ROOT)
         }
+        wakeScreen()
+        return Res(true, if (locked()) "已唤醒屏幕（锁屏状态，需在手机上解锁）" else "已唤醒屏幕", CH_SYS)
+    }
+
+    /** Short press of the power key: screen on => lock, screen off => wake. */
+    private fun powerToggle(): Res = if (screenOn()) lockAct() else wakeAct()
+
+    private fun volumeAct(a: String): Res {
+        val keyCode = when (a) { "up" -> 24; "down" -> 25; "mute" -> 164; else -> -1 }
+        if (keyCode < 0) return Res(false, "未知音量动作：$a", CH_SYS)
+        if (rootActive() && RootShell.key(keyCode))
+            return Res(true, "音量已调整", CH_ROOT)
         val dir = when (a) {
             "up" -> AudioManager.ADJUST_RAISE
             "down" -> AudioManager.ADJUST_LOWER
-            "mute" -> AudioManager.ADJUST_TOGGLE_MUTE
-            else -> return
+            else -> AudioManager.ADJUST_TOGGLE_MUTE
         }
         (getSystemService(Context.AUDIO_SERVICE) as AudioManager)
             .adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI)
+        return Res(true, "音量已调整", CH_SYS)
     }
+
+    private fun keyAct(name: String): Res {
+        when (name) {
+            "back", "home", "recents", "notif", "qs", "lock", "shot" ->
+                return globalAct(name, legacyPower = false)
+            "power" -> return powerToggle()
+            "volume-up" -> return volumeAct("up")
+            "volume-down" -> return volumeAct("down")
+            "mute" -> return volumeAct("mute")
+            "enter" -> return enterAct()
+            "backspace" -> return backspaceAct(1)
+        }
+        val code = when (name) {
+            "tab" -> 61; "esc" -> 111; "delete" -> 112; "space" -> 62
+            "left" -> 21; "right" -> 22; "up" -> 19; "down" -> 20
+            "home-key" -> 122; "end" -> 123; "pageup" -> 92; "pagedown" -> 93
+            else -> -1
+        }
+        if (code < 0) return Res(false, "未知按键：$name", CH_SYS)
+        if (rootActive() && RootShell.key(code)) return Res(true, "已按键", CH_ROOT)
+        // Accessibility equivalents for the common editing keys
+        val n = focusedInput()
+        if (n != null && n.isEditable) {
+            when (name) {
+                "space" -> return insertText(" ")
+                "delete" -> return forwardDeleteAct()
+                "left", "right", "home-key", "end" -> {
+                    val len = currentText(n).length
+                    val cur = n.textSelectionStart.takeIf { it in 0..len } ?: len
+                    val target = when (name) {
+                        "left" -> (cur - 1).coerceAtLeast(0)
+                        "right" -> (cur + 1).coerceAtMost(len)
+                        "home-key" -> 0
+                        else -> len
+                    }
+                    if (setSelection(n, target, target)) {
+                        typedSelStart = target; typedSelEnd = target
+                        return Res(true, "已移动光标", CH_A11Y)
+                    }
+                }
+            }
+        }
+        return Res(false, "此按键需要 Root 通道（无障碍无法注入该按键）", CH_A11Y)
+    }
+
+    private fun comboAct(keys: List<String>): Res {
+        val norm = keys.map { it.lowercase().trim() }
+        // Accessibility node actions cover the common editing combos without root
+        val n = focusedInput()
+        if (n != null && n.isEditable && norm.size == 2 && norm[0] in setOf("ctrl", "control")) {
+            val act = when (norm[1]) {
+                "a" -> AccessibilityNodeInfo.ACTION_SELECT_ALL
+                "c" -> AccessibilityNodeInfo.ACTION_COPY
+                "x" -> AccessibilityNodeInfo.ACTION_CUT
+                "v" -> AccessibilityNodeInfo.ACTION_PASTE
+                else -> -1
+            }
+            if (act > 0 && n.performAction(act)) {
+                typedText = null
+                return Res(true, "已执行组合键", CH_A11Y)
+            }
+        }
+        val codes = norm.map { keyCodeOf(it) }
+        if (codes.any { it < 0 }) return Res(false, "组合键里有不支持的按键", CH_SYS)
+        if (!rootActive()) return Res(false, "组合键需要 Root 通道", CH_ROOT)
+        return if (RootShell.keyCombo(codes)) Res(true, "已执行组合键", CH_ROOT)
+        else Res(false, "组合键执行失败（系统可能不支持 keycombination）", CH_ROOT)
+    }
+
+    private fun keyCodeOf(name: String): Int = when (name) {
+        "ctrl", "control" -> 113
+        "shift" -> 59
+        "alt" -> 57
+        "meta", "win", "cmd" -> 117
+        "enter" -> 66; "tab" -> 61; "esc", "escape" -> 111; "space" -> 62
+        "backspace" -> 67; "delete", "del" -> 112
+        "left" -> 21; "right" -> 22; "up" -> 19; "down" -> 20
+        "home" -> 122; "end" -> 123; "pageup" -> 92; "pagedown" -> 93
+        in "a".."z" -> 29 + (name[0] - 'a')
+        in "0".."9" -> 7 + (name[0] - '0')
+        else -> {
+            val f = Regex("f(\\d{1,2})").matchEntire(name)?.groupValues?.get(1)?.toIntOrNull()
+            if (f != null && f in 1..12) 130 + f else -1
+        }
+    }
+
+    // ================= Text input =================
 
     private fun focusedInput(): AccessibilityNodeInfo? =
         rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
 
-    private fun type(c: WebServer.Client, edit: (String) -> String) {
-        val n = focusedInput()
-        if (n == null || !n.isEditable) return err(c, "先在手机上点一个输入框")
+    private fun currentText(n: AccessibilityNodeInfo): String {
         val hint = Build.VERSION.SDK_INT >= 26 && n.isShowingHintText
+        return if (hint) "" else n.text?.toString() ?: ""
+    }
+
+    private fun setSelection(n: AccessibilityNodeInfo, start: Int, end: Int): Boolean =
+        n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
+        })
+
+    /** Base text + selection for an edit, preferring the fresh typing cache. */
+    private fun editBase(n: AccessibilityNodeInfo): Triple<String, Int, Int> {
+        val nodeText = currentText(n)
         val now = SystemClock.uptimeMillis()
-        val cur = typedText?.takeIf { now - typedAt < 1500 } ?: if (hint) "" else n.text?.toString() ?: ""
-        val next = edit(cur)
+        val cache = typedText?.takeIf { now - typedAt < 1500 }
+        if (cache != null && cache != nodeText) {
+            // Node state lags behind our last set; build on the cache
+            return Triple(cache, typedSelStart.coerceIn(0, cache.length),
+                typedSelEnd.coerceIn(0, cache.length))
+        }
+        var s = n.textSelectionStart
+        var e = n.textSelectionEnd
+        if (s < 0 || e < s || e > nodeText.length) { s = nodeText.length; e = nodeText.length }
+        return Triple(nodeText, s, e)
+    }
+
+    private fun applyEdit(n: AccessibilityNodeInfo, next: String, cursor: Int): Boolean {
         val b = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, next)
         }
-        if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) {
-            typedText = next; typedAt = now
-            if (Build.VERSION.SDK_INT >= 18) {
-                n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
-                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, next.length)
-                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, next.length)
-                })
-            }
-        } else err(c, "无法向这个输入框打字")
+        if (!n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) return false
+        typedText = next; typedSelStart = cursor; typedSelEnd = cursor
+        typedAt = SystemClock.uptimeMillis()
+        setSelection(n, cursor, cursor)
+        return true
     }
 
-    /** Short press of the power key: screen on => lock, screen off => wake. */
-    @Suppress("DEPRECATION")
-    private fun powerKey() {
-        if (rootActive()) { RootShell.key(26); return }
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (pm.isInteractive) {
-            val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
-            when {
-                Build.VERSION.SDK_INT >= 28 -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
-                dpm.isAdminActive(android.content.ComponentName(this, AdminReceiver::class.java)) -> dpm.lockNow()
-                else -> {
-                    performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
-                    notifyAll("err", "先在 vitRemote 里开启「锁屏」权限才能熄屏")
-                }
+    /**
+     * Insert text at the cursor (replacing any selection). Accessibility
+     * ACTION_SET_TEXT handles all punctuation/Chinese exactly; root
+     * `input text` is the fallback for printable ASCII when there is no
+     * editable node or the node refuses (e.g. password fields).
+     */
+    private fun insertText(s: String): Res {
+        val n = focusedInput()
+        if (n != null && n.isEditable && !n.isPassword) {
+            val (cur, selS, selE) = editBase(n)
+            val next = cur.substring(0, selS) + s + cur.substring(selE)
+            if (applyEdit(n, next, selS + s.length))
+                return Res(true, "已输入 ${s.length} 个字符", CH_A11Y)
+        }
+        if (rootActive() && RootShell.textAscii(s)) {
+            typedText = null
+            return Res(true, "已输入 ${s.length} 个字符", CH_ROOT)
+        }
+        return Res(false, when {
+            n == null || !n.isEditable -> "先在手机上点一个输入框"
+            n.isPassword -> "密码框不支持无障碍输入，且 Root 通道不可用或含非 ASCII 字符"
+            else -> "无法向这个输入框打字"
+        }, CH_A11Y)
+    }
+
+    private fun backspaceAct(count: Int): Res {
+        val n = focusedInput()
+        if (n != null && n.isEditable && !n.isPassword) {
+            val (cur, selS, selE) = editBase(n)
+            var start = selS
+            var end = selE
+            var left = count
+            if (end > start) {
+                left-- // deleting the selection counts as one
+            } else {
+                val del = minOf(left, cur.codePointCount(0, start))
+                start = cur.offsetByCodePoints(start, -del)
+                left = 0
             }
-        } else {
-            pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "vit:wake")
-                .acquire(1000)
+            if (left > 0 && start > 0) {
+                val del = minOf(left, cur.codePointCount(0, start))
+                start = cur.offsetByCodePoints(start, -del)
+            }
+            if (start == end) return Res(true, "光标前没有可删的字符", CH_A11Y)
+            val next = cur.substring(0, start) + cur.substring(end)
+            if (applyEdit(n, next, start)) return Res(true, "已删除", CH_A11Y)
+        }
+        if (rootActive() && RootShell.keyRepeat(67, count)) {
+            typedText = null
+            return Res(true, "已删除", CH_ROOT)
+        }
+        return Res(false, "先在手机上点一个输入框", CH_A11Y)
+    }
+
+    private fun forwardDeleteAct(): Res {
+        val n = focusedInput()
+        if (n == null || !n.isEditable || n.isPassword)
+            return Res(false, "先在手机上点一个输入框", CH_A11Y)
+        val (cur, selS, selE) = editBase(n)
+        var end = selE
+        if (end == selS && end < cur.length) end = cur.offsetByCodePoints(end, 1)
+        if (end == selS) return Res(true, "光标后没有可删的字符", CH_A11Y)
+        val next = cur.substring(0, selS) + cur.substring(end)
+        return if (applyEdit(n, next, selS)) Res(true, "已删除", CH_A11Y)
+        else Res(false, "无法向这个输入框打字", CH_A11Y)
+    }
+
+    private fun enterAct(): Res {
+        if (rootActive() && RootShell.key(66)) {
+            typedText = null
+            return Res(true, "已回车", CH_ROOT)
+        }
+        val n = focusedInput() ?: return Res(false, "先在手机上点一个输入框", CH_A11Y)
+        if (Build.VERSION.SDK_INT >= 30 &&
+            n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
+            typedText = null
+            return Res(true, "已回车", CH_A11Y)
+        }
+        // Multi-line fields accept a literal newline
+        val r = insertText("\n")
+        return if (r.ok) Res(true, "已回车（插入换行）", r.ch)
+        else Res(false, "回车失败：此输入框不支持，且 Root 通道不可用", CH_A11Y)
+    }
+
+    // ================= Gestures (accessibility) =================
+
+    /** Interpolated points along a line in pixel space. */
+    private fun interpPx(x1: Float, y1: Float, x2: Float, y2: Float, ms: Int, easeIn: Boolean)
+            : List<Pair<Float, Float>> {
+        val steps = (ms / 16).coerceIn(8, 120)
+        return (0..steps).map { i ->
+            val t = i.toFloat() / steps
+            val f = if (easeIn) t * t else t
+            (x1 + (x2 - x1) * f) to (y1 + (y2 - y1) * f)
         }
     }
 
-    private fun imeEnter(c: WebServer.Client) {
-        val n = focusedInput() ?: return err(c, "先在手机上点一个输入框")
-        if (Build.VERSION.SDK_INT >= 30) {
-            n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-        } else err(c, "回车键需要 Android 11+")
+    private fun gesturePx(points: List<Pair<Float, Float>>, ms: Int, cb: (Boolean) -> Unit) {
+        main.post {
+            if (points.isEmpty()) { cb(false); return@post }
+            val path = Path().apply {
+                moveTo(points[0].first, points[0].second)
+                for (i in 1 until points.size) lineTo(points[i].first, points[i].second)
+            }
+            val stroke = GestureDescription.StrokeDescription(path, 0, ms.coerceIn(1, 10000).toLong())
+            dispatchGesture(
+                GestureDescription.Builder().addStroke(stroke).build(),
+                object : GestureResultCallback() {
+                    override fun onCompleted(d: GestureDescription?) = cb(true)
+                    override fun onCancelled(d: GestureDescription?) = cb(false)
+                }, main
+            ).also { if (!it) cb(false) }
+        }
+    }
+
+    /** Coordinates on a 0..10000 scale of the screen width/height. */
+    private fun gesture10000(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int, easeIn: Boolean,
+                             cb: (Boolean) -> Unit) {
+        val sz = DeviceInfo.screenSize(this)
+        fun fx(v: Int) = v.coerceIn(0, 10000) * (sz.x - 1) / 10000f
+        fun fy(v: Int) = v.coerceIn(0, 10000) * (sz.y - 1) / 10000f
+        gesturePx(interpPx(fx(x1), fy(y1), fx(x2), fy(y2), ms, easeIn), ms, cb)
+    }
+
+    /** Two-finger pinch: both strokes in one GestureDescription. scale>1 opens, <1 closes. */
+    private fun pinchGesture(x: Int, y: Int, scale: Double, ms: Int, cb: (Boolean) -> Unit) {
+        val sz = DeviceInfo.screenSize(this)
+        val cx = x.coerceIn(0, 10000) * (sz.x - 1) / 10000f
+        val cy = y.coerceIn(0, 10000) * (sz.y - 1) / 10000f
+        val base = minOf(sz.x, sz.y) * 0.18f
+        val rStart = base
+        val rEnd = (base * scale).toFloat().coerceIn(10f, minOf(sz.x, sz.y) * 0.49f)
+        fun clampX(v: Float) = v.coerceIn(0f, (sz.x - 1).toFloat())
+        val left = interpPx(clampX(cx - rStart), cy, clampX(cx - rEnd), cy, ms, false)
+        val right = interpPx(clampX(cx + rStart), cy, clampX(cx + rEnd), cy, ms, false)
+        main.post {
+            fun stroke(points: List<Pair<Float, Float>>): GestureDescription.StrokeDescription {
+                val path = Path().apply {
+                    moveTo(points[0].first, points[0].second)
+                    for (i in 1 until points.size) lineTo(points[i].first, points[i].second)
+                }
+                return GestureDescription.StrokeDescription(path, 0, ms.coerceIn(1, 10000).toLong())
+            }
+            val dispatched = dispatchGesture(
+                GestureDescription.Builder().addStroke(stroke(left)).addStroke(stroke(right)).build(),
+                object : GestureResultCallback() {
+                    override fun onCompleted(d: GestureDescription?) = cb(true)
+                    override fun onCancelled(d: GestureDescription?) = cb(false)
+                }, main
+            )
+            if (!dispatched) cb(false)
+        }
+    }
+
+    // ================= UI tree (text / find / tap by text) =================
+    // Traversal is capped in depth and count. Content goes to the requesting
+    // client only; logs never record UI text or search terms.
+
+    private fun nodeJson(n: AccessibilityNodeInfo): JSONObject {
+        val sz = DeviceInfo.screenSize(this)
+        val r = Rect().also { n.getBoundsInScreen(it) }
+        fun pct(v: Int, max: Int): Double =
+            ((v * 100.0 / max.coerceAtLeast(1)) * 10).roundToInt() / 10.0
+        return JSONObject()
+            .put("text", (n.text?.toString() ?: "").take(200))
+            .put("desc", (n.contentDescription?.toString() ?: "").take(200))
+            .put("cls", (n.className?.toString() ?: "").substringAfterLast('.'))
+            .put("x", pct(r.left, sz.x)).put("y", pct(r.top, sz.y))
+            .put("w", pct(r.width(), sz.x)).put("h", pct(r.height(), sz.y))
+            .put("cx", pct(r.centerX(), sz.x)).put("cy", pct(r.centerY(), sz.y))
+            .put("click", n.isClickable)
+            .put("edit", n.isEditable)
+            .put("scroll", n.isScrollable)
+            .put("focus", n.isFocused)
+            .put("enabled", n.isEnabled)
+    }
+
+    /**
+     * Depth-first traversal with caps. [visit] returns true to keep the node
+     * (caller then owns recycling it); other nodes are recycled here.
+     */
+    private fun traverse(visit: (AccessibilityNodeInfo) -> Boolean) {
+        val root = rootInActiveWindow ?: return
+        val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        stack.addLast(root to 0)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 2500) {
+            val (node, depth) = stack.removeLast()
+            visited++
+            val keep = try { visit(node) } catch (_: Exception) { false }
+            if (depth < 40) {
+                val children = ArrayList<AccessibilityNodeInfo>()
+                for (i in 0 until node.childCount) node.getChild(i)?.let { children += it }
+                for (i in children.indices.reversed()) stack.addLast(children[i] to depth + 1)
+            }
+            if (!keep) try { node.recycle() } catch (_: Exception) {}
+        }
+        while (stack.isNotEmpty()) {
+            try { stack.removeLast().first.recycle() } catch (_: Exception) {}
+        }
+    }
+
+    private fun uiData(): JSONObject? {
+        val root = rootInActiveWindow ?: return null
+        val pkg = root.packageName?.toString() ?: foregroundPkg
+        val title = try { root.window?.title?.toString() ?: "" } catch (_: Throwable) { "" }
+        try { root.recycle() } catch (_: Exception) {}
+        val nodes = JSONArray()
+        traverse { n ->
+            val hasText = !n.text.isNullOrBlank() || !n.contentDescription.isNullOrBlank()
+            if ((hasText || n.isClickable || n.isEditable) && nodes.length() < 300) {
+                nodes.put(nodeJson(n))
+            }
+            false
+        }
+        return JSONObject().put("pkg", pkg).put("title", title).put("nodes", nodes)
+    }
+
+    private fun matches(n: AccessibilityNodeInfo, s: String): Boolean =
+        n.text?.toString()?.contains(s, ignoreCase = true) == true ||
+            n.contentDescription?.toString()?.contains(s, ignoreCase = true) == true
+
+    private fun findData(s: String): Pair<JSONArray, Int> {
+        val nodes = JSONArray()
+        var count = 0
+        traverse { n ->
+            if (matches(n, s)) {
+                count++
+                if (nodes.length() < 100) nodes.put(nodeJson(n))
+            }
+            false
+        }
+        return nodes to count
+    }
+
+    private fun findCount(s: String): Int {
+        var count = 0
+        traverse { n -> if (matches(n, s)) count++; false }
+        return count
+    }
+
+    private fun tapTextAct(s: String, done: (Res) -> Unit) {
+        var target: AccessibilityNodeInfo? = null
+        traverse { n ->
+            if (target == null && matches(n, s)) { target = n; true } else false
+        }
+        val node = target ?: run {
+            done(Res(false, "当前界面没有匹配的文字", CH_A11Y)); return
+        }
+        try {
+            // Prefer ACTION_CLICK on the node or its clickable ancestor
+            var cur: AccessibilityNodeInfo? = node
+            var hops = 0
+            while (cur != null && hops < 10) {
+                if (cur.isClickable && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    done(Res(true, "已点击匹配文字", CH_A11Y))
+                    if (cur !== node) try { cur.recycle() } catch (_: Exception) {}
+                    return
+                }
+                val parent = cur.parent
+                if (cur !== node) try { cur.recycle() } catch (_: Exception) {}
+                cur = parent
+                hops++
+            }
+            // Fall back to tapping the node's center
+            val r = Rect().also { node.getBoundsInScreen(it) }
+            val sz = DeviceInfo.screenSize(this)
+            val cx = (r.centerX() * 10000 / sz.x.coerceAtLeast(1)).coerceIn(0, 10000)
+            val cy = (r.centerY() * 10000 / sz.y.coerceAtLeast(1)).coerceIn(0, 10000)
+            if (rootTap(cx, cy)) done(Res(true, "已点击匹配文字", CH_ROOT))
+            else gesture10000(cx, cy, cx, cy, 40, easeIn = false) { ok ->
+                done(if (ok) Res(true, "已点击匹配文字", CH_A11Y)
+                else Res(false, "点击匹配文字失败（手势被取消）", CH_A11Y))
+            }
+        } finally {
+            try { node.recycle() } catch (_: Exception) {}
+        }
     }
 
     // ================= Screen capture =================
@@ -342,9 +1220,10 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     fun onCaptureChanged() {
         lastLive = null
         videoFailed = false
+        if (CaptureService.instance == null) server?.clients?.forEach { it.audioOn = false }
         Diag.log("capture", "屏幕采集状态变化 已授权=${CaptureService.instance != null}")
         updateCapture()
-        server?.clients?.forEach { it.send(info()) }
+        server?.clients?.forEach { it.send(info(it)) }
     }
 
     /** Pick the capture backend and the stream size from current viewers. */
@@ -392,21 +1271,31 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     }
 
     // ================= Real-time touch (Android 8+) =================
-    // The finger is streamed as continued gesture segments: each segment covers the points
-    // received while the previous one was running, so drags follow the mouse live.
+    // The finger is streamed as continued gesture segments: each segment covers
+    // the points received while the previous one was running, so drags follow
+    // the mouse live. Segment durations have a floor and follow distance/time
+    // so slow horizontal drags scroll precisely instead of flinging.
 
     private var gActive = false
     private var gInFlight = false
     private var gUp = false
+    private var gDispatchFailed = false
+    private var gStartX = 0f
+    private var gStartY = 0f
     private var gLastX = 0f
     private var gLastY = 0f
     private var gSegAt = 0L
+    private var gDownAt = 0L
     private val gPending = ArrayList<Float>()
     private var gStroke: GestureDescription.StrokeDescription? = null
 
     private val gCallback = object : GestureResultCallback() {
         override fun onCompleted(d: GestureDescription?) { gInFlight = false; pump() }
-        override fun onCancelled(d: GestureDescription?) { gInFlight = false; gActive = false }
+        override fun onCancelled(d: GestureDescription?) {
+            gInFlight = false
+            if (gActive) Diag.log("control", "实时触摸手势被系统取消")
+            gActive = false
+        }
     }
 
     private fun touch(kind: Int, x: Int, y: Int) = main.post {
@@ -415,39 +1304,78 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         val px = x.coerceIn(0, 10000) * (sz.x - 1) / 10000f
         val py = y.coerceIn(0, 10000) * (sz.y - 1) / 10000f
         if (kind == 0) {
-            gActive = true; gUp = false; gPending.clear()
-            gLastX = px; gLastY = py
+            gActive = true; gUp = false; gDispatchFailed = false; gPending.clear()
+            gStartX = px; gStartY = py; gLastX = px; gLastY = py
+            gDownAt = SystemClock.uptimeMillis()
             val path = Path().apply { moveTo(px, py); lineTo(px, py) }
-            dispatchStroke(GestureDescription.StrokeDescription(path, 0, 1, true))
+            dispatchStroke(GestureDescription.StrokeDescription(path, 0, 16, true), isDown = true)
         } else {
             if (!gActive) return@post
             gPending.add(px); gPending.add(py)
             if (kind == 2) gUp = true
+            if (gDispatchFailed) {
+                if (gUp) { gActive = false; fallbackSwipe(px, py) }
+                return@post
+            }
             if (!gInFlight) pump()
         }
     }
 
     private fun pump() {
-        if (Build.VERSION.SDK_INT < 26 || !gActive || (gPending.isEmpty() && !gUp)) return
+        if (Build.VERSION.SDK_INT < 26 || !gActive || gStroke == null) return
+        if (gPending.isEmpty() && !gUp) return
         val path = Path().apply { moveTo(gLastX, gLastY) }
-        if (gPending.isEmpty()) path.lineTo(gLastX, gLastY)
+        var dist = 0f
+        var prevX = gLastX; var prevY = gLastY
         var i = 0
-        while (i < gPending.size) { path.lineTo(gPending[i], gPending[i + 1]); i += 2 }
-        if (gPending.isNotEmpty()) { gLastX = gPending[gPending.size - 2]; gLastY = gPending[gPending.size - 1] }
+        while (i < gPending.size) {
+            path.lineTo(gPending[i], gPending[i + 1])
+            dist += hypot(gPending[i] - prevX, gPending[i + 1] - prevY)
+            prevX = gPending[i]; prevY = gPending[i + 1]
+            i += 2
+        }
+        if (gPending.isEmpty()) path.lineTo(gLastX, gLastY)
+        if (gPending.isNotEmpty()) {
+            gLastX = gPending[gPending.size - 2]; gLastY = gPending[gPending.size - 1]
+        }
         gPending.clear()
-        val dur = (SystemClock.uptimeMillis() - gSegAt).coerceIn(8, 200)
+        val now = SystemClock.uptimeMillis()
+        var dur = (now - gSegAt).coerceIn(16, 250)
+        // Cap velocity (~4 px/ms) so fast mouse jumps do not become flings
+        if (dist > 0) dur = maxOf(dur, (dist / 4).toLong().coerceIn(16, 300))
+        // Final segment gets a floor duration: taps register, drags end gently
+        if (gUp) dur = maxOf(dur, 50)
         val s = gStroke!!.continueStroke(path, 0, dur, !gUp)
+        val wasUp = gUp
         if (gUp) gActive = false
-        dispatchStroke(s)
+        dispatchStroke(s, isDown = false, finalUp = wasUp)
     }
 
-    private fun dispatchStroke(s: GestureDescription.StrokeDescription) {
+    private fun dispatchStroke(
+        s: GestureDescription.StrokeDescription,
+        isDown: Boolean,
+        finalUp: Boolean = false,
+    ) {
         gStroke = s
         gInFlight = true
         gSegAt = SystemClock.uptimeMillis()
         if (!dispatchGesture(GestureDescription.Builder().addStroke(s).build(), gCallback, main)) {
-            gInFlight = false; gActive = false
+            gInFlight = false
+            Diag.log("control", "实时触摸 dispatch 失败，回退单笔 swipe")
+            if (isDown) {
+                // Wait for the up point, then replay as one swipe
+                gDispatchFailed = true
+            } else {
+                gActive = false
+                fallbackSwipe(gLastX, gLastY)
+            }
         }
+    }
+
+    /** Replay a failed real-time touch as a single interpolated swipe. */
+    private fun fallbackSwipe(endX: Float, endY: Float) {
+        val total = (SystemClock.uptimeMillis() - gDownAt).coerceIn(50, 2000).toInt()
+        gesturePx(interpPx(gStartX, gStartY, endX, endY, total, easeIn = false), total) {}
     }
 
     fun broadcastLive(data: ByteArray) {
@@ -457,10 +1385,38 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         liveClients().forEach { if (it.lastFrameCrc != crc) { it.lastFrameCrc = crc; it.sendBin(data) } }
     }
 
-    /** Full-resolution screenshot (Android 11+). Older versions save the video frame in the browser. */
-    private fun requestFull(c: WebServer.Client) {
-        if (Build.VERSION.SDK_INT >= 30) cap.post { if (c !in fullWaiters) fullWaiters.add(c); capture() }
-        else err(c, "全分辨率截图需要 Android 11+")
+    /** Full-resolution screenshot (Android 11+); ack callback fires after the binary is sent. */
+    private fun requestFull(c: WebServer.Client, cb: ((Boolean, String) -> Unit)?) {
+        if (Build.VERSION.SDK_INT < 30) {
+            if (cb != null) cb(false, "全分辨率截图需要 Android 11+")
+            else err(c, "全分辨率截图需要 Android 11+")
+            return
+        }
+        val waiter = ShotWaiter(c, cb)
+        cap.post {
+            if (fullWaiters.none { it.client === c && it.cb === cb }) fullWaiters.add(waiter)
+            capture()
+        }
+        bg.postDelayed({
+            cap.post {
+                if (fullWaiters.remove(waiter)) {
+                    Diag.log("capture", "截图等待超时")
+                    if (cb != null) cb(false, "截图超时，请重试")
+                    else err(c, "截图超时，请重试")
+                }
+            }
+        }, 10000)
+    }
+
+    private fun finishWaiters(ok: Boolean, msg: String, data: ByteArray?) {
+        if (fullWaiters.isEmpty()) return
+        val waiters = ArrayList(fullWaiters)
+        fullWaiters.clear()
+        for (w in waiters) {
+            if (ok && data != null) w.client.sendBin(data)
+            if (w.cb != null) w.cb.invoke(ok, msg)
+            else if (!ok) err(w.client, msg)
+        }
     }
 
     /** Accessibility screenshot loop (Android 11+, ~3 fps). Runs on the cap thread. */
@@ -481,8 +1437,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                     cap.postDelayed({ capture() }, 150)
                 } else {
                     Diag.log("capture", "无障碍截图失败 code=$code")
-                    fullWaiters.forEach { err(it, "截图失败（代码 $code），该应用可能禁止截屏") }
-                    fullWaiters.clear()
+                    finishWaiters(false, "截图失败（代码 $code），该应用可能禁止截屏", null)
                     if (jpegLive()) cap.postDelayed({ capture() }, 1000)
                 }
             }
@@ -494,12 +1449,13 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         val hw = Bitmap.wrapHardwareBuffer(hb, res.colorSpace)
         val bmp = hw?.copy(Bitmap.Config.ARGB_8888, false)
         hb.close(); hw?.recycle()
-        if (bmp == null) return
+        if (bmp == null) {
+            finishWaiters(false, "截图处理失败，请重试", null)
+            return
+        }
 
         if (fullWaiters.isNotEmpty()) {
-            val data = jpeg(bmp, 88, 2)
-            fullWaiters.forEach { it.sendBin(data) }
-            fullWaiters.clear()
+            finishWaiters(true, "截图已发送", jpeg(bmp, 88, 2))
         }
         val w = if (jpegLive()) liveClients().maxOf { it.liveWidth } else 0
         if (w > 0) {

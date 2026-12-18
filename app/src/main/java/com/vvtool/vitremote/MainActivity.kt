@@ -26,9 +26,12 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.ScrollView
 import android.widget.Toast
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -46,6 +49,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnLocalNet: MaterialButton
     private lateinit var btnBattery: MaterialButton
     private lateinit var btnAdmin: MaterialButton
+    private lateinit var btnAudio: MaterialButton
+    private lateinit var tvUpdateState: TextView
+    private lateinit var btnCheckUpdate: MaterialButton
+    private lateinit var btnDownloadUpdate: MaterialButton
+    private lateinit var btnCancelDownload: MaterialButton
+    private lateinit var progressUpdate: ProgressBar
+    private lateinit var tvUpdateProgress: TextView
+    private var pendingInstallFile: File? = null
+    private var downloadCancel: AtomicBoolean? = null
+    private var downloading = false
     private val admin by lazy { ComponentName(this, AdminReceiver::class.java) }
     private val dpm by lazy { getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager }
     private lateinit var info: LinearLayout
@@ -95,6 +108,12 @@ class MainActivity : AppCompatActivity() {
             else CaptureService.stop(this)
         }
 
+        // RECORD_AUDIO is required by the system for playback-audio capture
+        btnAudio = findViewById(R.id.btnAudio)
+        btnAudio.setOnClickListener {
+            requestPermissions(arrayOf("android.permission.RECORD_AUDIO"), REQ_PERMISSIONS)
+        }
+
         findViewById<MaterialSwitch>(R.id.swServer).apply {
             isChecked = prefs.enabled
             setOnCheckedChangeListener { _, on -> prefs.enabled = on; restart() }
@@ -130,6 +149,69 @@ class MainActivity : AppCompatActivity() {
             false
         }
         port.setOnFocusChangeListener { v, has -> if (!has) savePort(v as EditText) }
+
+        // Screen / timer settings apply live, without restarting the server
+        findViewById<MaterialSwitch>(R.id.swWake).apply {
+            isChecked = prefs.wakeOnConnect
+            setOnCheckedChangeListener { _, on ->
+                prefs.wakeOnConnect = on
+                RemoteService.instance?.onSettingsChanged()
+            }
+        }
+        findViewById<MaterialSwitch>(R.id.swKeep).apply {
+            isChecked = prefs.keepScreenOn
+            setOnCheckedChangeListener { _, on ->
+                prefs.keepScreenOn = on
+                RemoteService.instance?.onSettingsChanged()
+            }
+        }
+        val idleMin = findViewById<EditText>(R.id.idleMin)
+        idleMin.setText(prefs.idleMin.toString())
+        idleMin.setOnEditorActionListener { v, id, _ ->
+            if (id == EditorInfo.IME_ACTION_DONE) {
+                saveMinutes(v as EditText, { prefs.idleMin = it }, { prefs.idleMin }); v.clearFocus()
+            }
+            false
+        }
+        idleMin.setOnFocusChangeListener { v, has ->
+            if (!has) saveMinutes(v as EditText, { prefs.idleMin = it }, { prefs.idleMin })
+        }
+        val autoOffMin = findViewById<EditText>(R.id.autoOffMin)
+        autoOffMin.setText(prefs.autoOffMin.toString())
+        autoOffMin.setOnEditorActionListener { v, id, _ ->
+            if (id == EditorInfo.IME_ACTION_DONE) {
+                saveMinutes(v as EditText, { prefs.autoOffMin = it }, { prefs.autoOffMin }); v.clearFocus()
+            }
+            false
+        }
+        autoOffMin.setOnFocusChangeListener { v, has ->
+            if (!has) saveMinutes(v as EditText, { prefs.autoOffMin = it }, { prefs.autoOffMin })
+        }
+
+        // ---- In-app update ----
+        tvUpdateState = findViewById(R.id.tvUpdateState)
+        btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
+        btnDownloadUpdate = findViewById(R.id.btnDownloadUpdate)
+        btnCancelDownload = findViewById(R.id.btnCancelDownload)
+        progressUpdate = findViewById(R.id.progressUpdate)
+        tvUpdateProgress = findViewById(R.id.tvUpdateProgress)
+        tvUpdateState.text = getString(R.string.update_current, Updater.currentVersion(this))
+        findViewById<MaterialSwitch>(R.id.swAutoUpdate).apply {
+            isChecked = prefs.autoUpdate
+            setOnCheckedChangeListener { _, on ->
+                prefs.autoUpdate = on
+                if (on) checkUpdate(manual = false)
+            }
+        }
+        btnCheckUpdate.setOnClickListener { checkUpdate(manual = true) }
+        btnDownloadUpdate.setOnClickListener {
+            val pending = pendingInstallFile
+            if (pending != null && pending.isFile) tryInstall(pending)
+            else Updater.last?.let { startDownload(it) }
+        }
+        btnCancelDownload.setOnClickListener { downloadCancel?.set(true) }
+        // A check may already have finished in the background (service start)
+        Updater.last?.let { if (it.hasUpdate) showUpdateAvailable(it) }
 
         val swRoot = findViewById<MaterialSwitch>(R.id.swRoot)
         val rootState = findViewById<TextView>(R.id.rootState)
@@ -182,6 +264,163 @@ class MainActivity : AppCompatActivity() {
             "本地网络=${localNetworkOk()} 无障碍=${a11yEnabled()} 电池无限制=${batteryOk()} " +
             "屏幕采集=${CaptureService.instance != null} 地址=${Prefs.localIps().joinToString(",")}")
         requestRuntimePermissions()
+        // Quiet auto-check on open (throttled inside Updater); only a small
+        // in-page hint when a new version exists, never a dialog.
+        if (prefs.autoUpdate) checkUpdate(manual = false)
+    }
+
+    private fun saveMinutes(et: EditText, set: (Int) -> Unit, get: () -> Int) {
+        val v = et.text.toString().toIntOrNull()
+        if (v == null || v !in 0..10080) {
+            et.setText(get().toString())
+            Toast.makeText(this, R.string.minutes_range, Toast.LENGTH_SHORT).show()
+        } else if (v != get()) {
+            set(v)
+            RemoteService.instance?.onSettingsChanged()
+        }
+    }
+
+    private fun audioOk(): Boolean =
+        ContextCompat.checkSelfPermission(this, "android.permission.RECORD_AUDIO") ==
+            PackageManager.PERMISSION_GRANTED
+
+    // ================= In-app update =================
+
+    private fun sizeText(bytes: Long): String =
+        if (bytes >= 1_000_000) "%.1f MB".format(bytes / 1e6) else "${bytes / 1000} KB"
+
+    private fun showUpdateAvailable(info: Updater.Info) {
+        tvUpdateState.text = getString(R.string.update_available, info.latestVersion, sizeText(info.apkSize))
+        if (!downloading) {
+            btnDownloadUpdate.visibility = View.VISIBLE
+            btnDownloadUpdate.text = getString(
+                if (pendingInstallFile?.isFile == true) R.string.update_install else R.string.update_download
+            )
+        }
+    }
+
+    private fun checkUpdate(manual: Boolean) {
+        if (manual) {
+            btnCheckUpdate.isEnabled = false
+            btnCheckUpdate.text = getString(R.string.update_checking)
+        }
+        Updater.checkAsync(this, force = manual) { info, error ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                btnCheckUpdate.isEnabled = true
+                btnCheckUpdate.text = getString(R.string.update_check)
+                when {
+                    info == null -> {
+                        if (manual) {
+                            tvUpdateState.text = getString(R.string.update_check_failed, error ?: "")
+                            Toast.makeText(this, getString(R.string.update_check_failed, error ?: ""),
+                                Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    info.hasUpdate -> {
+                        showUpdateAvailable(info)
+                        if (manual) {
+                            val notes = info.body.ifBlank { "—" }
+                            androidx.appcompat.app.AlertDialog.Builder(this)
+                                .setTitle(getString(R.string.update_available_title, info.latestVersion))
+                                .setMessage(notes + "\n\n" +
+                                    getString(R.string.update_size, sizeText(info.apkSize)))
+                                .setPositiveButton(R.string.update_download) { _, _ -> startDownload(info) }
+                                .setNegativeButton(R.string.update_later, null)
+                                .show()
+                        }
+                    }
+                    else -> {
+                        tvUpdateState.text = getString(R.string.update_latest, Updater.currentVersion(this))
+                        if (!downloading) btnDownloadUpdate.visibility = View.GONE
+                        if (manual) Toast.makeText(this,
+                            getString(R.string.update_latest, Updater.currentVersion(this)),
+                            Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startDownload(info: Updater.Info) {
+        if (downloading) return
+        downloading = true
+        pendingInstallFile = null
+        val cancel = AtomicBoolean(false)
+        downloadCancel = cancel
+        btnDownloadUpdate.visibility = View.GONE
+        btnCancelDownload.visibility = View.VISIBLE
+        progressUpdate.visibility = View.VISIBLE
+        progressUpdate.progress = 0
+        tvUpdateProgress.visibility = View.VISIBLE
+        tvUpdateProgress.text = getString(R.string.update_progress, sizeText(0), sizeText(info.apkSize), 0)
+        Updater.download(this, info, cancel,
+            onProgress = { done, total ->
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val pct = if (total > 0) (done * 100 / total).toInt() else 0
+                    progressUpdate.progress = pct
+                    tvUpdateProgress.text = getString(
+                        R.string.update_progress, sizeText(done), sizeText(total), pct)
+                }
+            },
+            cb = { file, error ->
+                runOnUiThread {
+                    downloading = false
+                    btnCancelDownload.visibility = View.GONE
+                    progressUpdate.visibility = View.GONE
+                    tvUpdateProgress.visibility = View.GONE
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (file != null) {
+                        pendingInstallFile = file
+                        tvUpdateState.text = getString(R.string.update_downloaded)
+                        btnDownloadUpdate.visibility = View.VISIBLE
+                        btnDownloadUpdate.text = getString(R.string.update_install)
+                        tryInstall(file)
+                    } else {
+                        tvUpdateState.text = error ?: ""
+                        Toast.makeText(this, error ?: "", Toast.LENGTH_LONG).show()
+                        Updater.last?.let { if (it.hasUpdate) showUpdateAvailable(it) }
+                    }
+                }
+            })
+    }
+
+    private fun tryInstall(file: File) {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(R.string.update_need_install_perm_title)
+                .setMessage(R.string.update_need_install_perm)
+                .setPositiveButton(R.string.update_go_authorize) { _, _ ->
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")))
+                    } catch (_: Exception) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
+                    }
+                }
+                .setNegativeButton(R.string.update_later, null)
+                .show()
+            // pendingInstallFile stays set: the button now reads "安装更新"
+            btnDownloadUpdate.visibility = View.VISIBLE
+            btnDownloadUpdate.text = getString(R.string.update_install)
+            return
+        }
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this, "$packageName.fileprovider", file)
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+            Toast.makeText(this, R.string.update_after_hint, Toast.LENGTH_LONG).show()
+            Diag.log("app", "已拉起系统安装器进行覆盖升级")
+        } catch (e: Exception) {
+            Diag.logError("app", "拉起更新安装器失败", e)
+            Toast.makeText(this,
+                getString(R.string.update_install_failed, e.message ?: e.javaClass.simpleName),
+                Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun diagText(): String {
@@ -253,6 +492,12 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, "android.permission.POST_NOTIFICATIONS") !=
                 PackageManager.PERMISSION_GRANTED) wanted += "android.permission.POST_NOTIFICATIONS"
+        // For audio streaming (playback capture); explained next to its row
+        if (!audioOk()) wanted += "android.permission.RECORD_AUDIO"
+        // Uploads to the public Download folder on Android 9 and below
+        if (Build.VERSION.SDK_INT < 29 &&
+            ContextCompat.checkSelfPermission(this, "android.permission.WRITE_EXTERNAL_STORAGE") !=
+                PackageManager.PERMISSION_GRANTED) wanted += "android.permission.WRITE_EXTERNAL_STORAGE"
         if (wanted.isNotEmpty()) requestPermissions(wanted.toTypedArray(), REQ_PERMISSIONS)
     }
 
@@ -261,8 +506,9 @@ class MainActivity : AppCompatActivity() {
         if (requestCode == REQ_PERMISSIONS) {
             Diag.log("perm", "运行时权限结果 本地网络=${localNetworkOk()} " +
                 permissions.indices.joinToString(",") { "${permissions[it].substringAfterLast('.')}=${grantResults.getOrNull(it) == PackageManager.PERMISSION_GRANTED}" })
-            // Rebind the web server so the new local-network grant takes effect
-            if (localNetworkOk()) restart() else refresh()
+            // Rebind the web server only when the local-network grant changed,
+            // so granting e.g. the microphone does not drop connected clients
+            if (PERM_LOCAL_NETWORK in permissions && localNetworkOk()) restart() else refresh()
         }
     }
 
@@ -340,7 +586,24 @@ class MainActivity : AppCompatActivity() {
         val localNet = localNetworkOk()
         btnLocalNet.text = getString(if (localNet) R.string.perm_on else R.string.perm_allow)
         btnLocalNet.isEnabled = !localNet
+        val audio = audioOk()
+        btnAudio.text = getString(if (audio) R.string.perm_on else R.string.perm_allow)
+        btnAudio.isEnabled = !audio
         swCapture.isChecked = CaptureService.instance != null
+
+        // Keep settings in sync (e.g. the server auto-off timer flipped the switch)
+        val swServer = findViewById<MaterialSwitch>(R.id.swServer)
+        if (swServer.isChecked != prefs.enabled) swServer.isChecked = prefs.enabled
+        val swWake = findViewById<MaterialSwitch>(R.id.swWake)
+        if (swWake.isChecked != prefs.wakeOnConnect) swWake.isChecked = prefs.wakeOnConnect
+        val swKeep = findViewById<MaterialSwitch>(R.id.swKeep)
+        if (swKeep.isChecked != prefs.keepScreenOn) swKeep.isChecked = prefs.keepScreenOn
+        val idleEt = findViewById<EditText>(R.id.idleMin)
+        if (!idleEt.hasFocus() && idleEt.text.toString() != prefs.idleMin.toString())
+            idleEt.setText(prefs.idleMin.toString())
+        val autoOffEt = findViewById<EditText>(R.id.autoOffMin)
+        if (!autoOffEt.hasFocus() && autoOffEt.text.toString() != prefs.autoOffMin.toString())
+            autoOffEt.setText(prefs.autoOffMin.toString())
         val bat = batteryOk()
         btnBattery.text = getString(if (bat) R.string.perm_on else R.string.perm_allow)
         btnBattery.isEnabled = !bat

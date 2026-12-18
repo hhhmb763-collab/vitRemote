@@ -8,7 +8,6 @@ import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
-import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -25,7 +24,6 @@ object RootShell {
     private var stdin: BufferedWriter? = null
     private val outLines = LinkedBlockingQueue<String>()
     private val lock = Any()
-    private val inputExec = Executors.newSingleThreadExecutor { r -> Thread(r, "vit-root").apply { isDaemon = true } }
 
     private fun ensure(): Boolean {
         if (proc?.isAlive == true) return true
@@ -103,6 +101,8 @@ object RootShell {
             step("本地网络权限", "pm grant $pkg android.permission.ACCESS_LOCAL_NETWORK")
         if (Build.VERSION.SDK_INT >= 33)
             step("通知权限", "pm grant $pkg android.permission.POST_NOTIFICATIONS")
+        step("声音传输权限(RECORD_AUDIO)", "pm grant $pkg android.permission.RECORD_AUDIO")
+        step("未知应用安装(更新用)", "appops set $pkg REQUEST_INSTALL_PACKAGES allow")
         step("免屏幕授权弹窗(PROJECT_MEDIA)", "appops set $pkg PROJECT_MEDIA allow")
         Diag.log("权限", "PROJECT_MEDIA 已设置：之后可能不再弹屏幕授权，复现断开问题时请注意区分")
         step("电池白名单", "dumpsys deviceidle whitelist +$pkg")
@@ -120,25 +120,75 @@ object RootShell {
         return results
     }
 
-    // ---- Input channel: validated numbers/enums only, queued on one thread ----
+    // ---- Input channel: validated numbers/enums only ----
+    // Synchronous: the caller (WebSocket thread) waits for the real result so the
+    // ack it sends back is truthful. exec() serializes on [lock].
 
-    private fun queue(cmd: String) {
-        inputExec.execute {
-            val (code, out) = exec(cmd, 5000)
-            if (code != 0) Diag.log("控制", "root 输入失败 code=$code $out cmd=${cmd.substringBefore(' ')}")
-        }
+    private fun run(cmd: String, timeoutMs: Long = 5000): Boolean {
+        val (code, out) = exec(cmd, timeoutMs)
+        if (code != 0) Diag.log("控制", "root 输入失败 code=$code $out cmd=${cmd.substringBefore(' ')}")
+        return code == 0
     }
 
-    fun tap(x: Int, y: Int) = queue("input tap ${x.coerceIn(0, 10000)} ${y.coerceIn(0, 10000)}")
-    fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int) =
-        queue("input swipe ${x1.coerceIn(0, 10000)} ${y1.coerceIn(0, 10000)} ${x2.coerceIn(0, 10000)} ${y2.coerceIn(0, 10000)} ${ms.coerceIn(1, 5000)}")
-    fun key(code: Int) = queue("input keyevent $code")
+    fun tap(x: Int, y: Int): Boolean =
+        run("input tap ${x.coerceIn(0, 10000)} ${y.coerceIn(0, 10000)}")
 
-    /** ASCII-only text via `input text`; returns false for anything else (caller falls back). */
+    fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int): Boolean {
+        val d = ms.coerceIn(1, 5000)
+        return run(
+            "input swipe ${x1.coerceIn(0, 10000)} ${y1.coerceIn(0, 10000)} " +
+                "${x2.coerceIn(0, 10000)} ${y2.coerceIn(0, 10000)} $d",
+            d + 5000L
+        )
+    }
+
+    fun key(code: Int): Boolean = run("input keyevent ${code.coerceIn(0, 1000)}")
+
+    fun keyLong(code: Int): Boolean =
+        run("input keyevent --longpress ${code.coerceIn(0, 1000)}", 8000)
+
+    /** Same key [n] times in as few commands as possible (e.g. backspace x n). */
+    fun keyRepeat(code: Int, n: Int): Boolean {
+        var left = n.coerceIn(1, 1000)
+        val c = code.coerceIn(0, 1000)
+        while (left > 0) {
+            val chunk = minOf(left, 50)
+            if (!run("input keyevent " + List(chunk) { c }.joinToString(" "), 10000)) return false
+            left -= chunk
+        }
+        return true
+    }
+
+    /** Key combination such as Ctrl+A via `input keycombination` (validated codes only). */
+    fun keyCombo(codes: List<Int>): Boolean {
+        if (codes.isEmpty() || codes.size > 4) return false
+        return run("input keycombination " + codes.joinToString(" ") { it.coerceIn(0, 1000).toString() }, 8000)
+    }
+
+    /**
+     * All printable ASCII (plus newlines) via `input text`; returns false for
+     * anything else so the caller can fall back to accessibility input.
+     * Escaping, in order: `%` -> `%%` and space -> `%s` for `input text`
+     * itself, then the whole argument is single-quoted for the shell with
+     * `'` -> `'\''`. Unescaped text is never spliced into a command.
+     * Newlines are split into separate lines joined by Enter keyevents.
+     */
     fun textAscii(s: String): Boolean {
-        if (s.isEmpty() || s.length > 200) return false
-        if (!s.all { it.code in 32..126 && it !in "\"'`$\\;|&<>(){}[]!#*?~" }) return false
-        queue("input text " + s.replace(" ", "%s"))
+        if (s.isEmpty() || s.length > 20000) return false
+        val norm = s.replace("\r\n", "\n").replace('\r', '\n')
+        if (!norm.all { it == '\n' || it.code in 32..126 }) return false
+        val lines = norm.split('\n')
+        for ((i, line) in lines.withIndex()) {
+            if (i > 0 && !key(66)) return false
+            var off = 0
+            while (off < line.length) {
+                val chunk = line.substring(off, minOf(off + 200, line.length))
+                off += chunk.length
+                val arg = chunk.replace("%", "%%").replace(" ", "%s")
+                    .replace("'", "'\\''")
+                if (!run("input text '$arg'", 10000)) return false
+            }
+        }
         return true
     }
 

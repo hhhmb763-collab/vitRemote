@@ -8,8 +8,13 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -45,6 +50,7 @@ class CaptureService : Service() {
         /** Message types (first byte of a binary WebSocket message). */
         const val MSG_CONFIG = 3 // [3][w:2][h:2][SPS+PPS annex-B]
         const val MSG_FRAME = 4  // [4][key:1][annex-B access unit]
+        const val MSG_AUDIO = 5  // [5][PCM16LE 16000 Hz mono chunk]
     }
 
     private val thread = HandlerThread("vit-enc").apply { start() }
@@ -98,6 +104,7 @@ class CaptureService : Service() {
         p.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
                 Diag.log("capture", "MediaProjection 已停止（系统收回授权）")
+                if (stopAudio()) RemoteService.instance?.onAudioFailed("屏幕采集已停止，声音传输已关闭")
                 h.post { releaseAll() }; stopSelf()
             }
             override fun onCapturedContentResize(width: Int, height: Int) {
@@ -130,11 +137,22 @@ class CaptureService : Service() {
             .setContentIntent(pi)
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        else startForeground(1, n)
+        if (Build.VERSION.SDK_INT >= 29) {
+            var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            // Playback-capture audio in the background needs the microphone FGS
+            // type on Android 14+, which in turn requires RECORD_AUDIO granted;
+            // only claim it when the permission is actually held.
+            if (Build.VERSION.SDK_INT >= 30 && micGranted())
+                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            startForeground(1, n, type)
+        } else startForeground(1, n)
     }
 
+    private fun micGranted(): Boolean =
+        checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED
+
     override fun onDestroy() {
+        stopAudio()
         instance = null
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displayListener)
         h.post { releaseAll(); try { projection?.stop() } catch (_: Throwable) {}; projection = null }
@@ -149,8 +167,15 @@ class CaptureService : Service() {
         reconfigure()
     }
 
-    fun requestKeyFrame() = h.post {
+    fun requestKeyFrame() = h.post { requestKeyFrameNow() }
+
+    private fun requestKeyFrameNow() {
         try { codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) } catch (_: Exception) {}
+    }
+
+    /** Ask for an IDR shortly after (re)configuration so viewers resync fast. */
+    private fun requestKeyFrameSoon() {
+        h.postDelayed({ requestKeyFrameNow() }, 300)
     }
 
     /**
@@ -229,6 +254,7 @@ class CaptureService : Service() {
             try { oldCodec?.stop() } catch (_: Throwable) {}
             try { oldCodec?.release() } catch (_: Throwable) {}
             try { oldSurface?.release() } catch (_: Throwable) {}
+            requestKeyFrameSoon()
         } catch (e: Throwable) {
             // Never let an encoder/display failure crash the process or drop the socket
             if (newCodec != null && newCodec !== codec) {
@@ -247,7 +273,7 @@ class CaptureService : Service() {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, kbps * 1000)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 5)
             // Repeat the last frame every 40 ms while idle: tiny P-frames that push the newest image
             // through encoder/decoder pipelines immediately instead of waiting for the next change
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 40_000)
@@ -336,5 +362,111 @@ class CaptureService : Service() {
         Diag.log("encoder", "编码器配置就绪 ${w}x$hh")
         RemoteService.instance?.onVideoOk()
         RemoteService.instance?.broadcastConfig(msg)
+        requestKeyFrameSoon()
+    }
+
+    // ================= Audio playback capture (Android 10+) =================
+    // MediaProjection + AudioPlaybackCaptureConfiguration + AudioRecord:
+    // 16 kHz mono PCM16 chunks, binary type 5, only to clients that asked.
+
+    @Volatile private var audioRecord: AudioRecord? = null
+    @Volatile private var audioRunning = false
+    private var audioThread: Thread? = null
+
+    val audioActive get() = audioRunning
+
+    /** Returns (ok, Chinese message). Never fakes success. */
+    fun startAudio(): Pair<Boolean, String> {
+        if (audioRunning) return true to "声音传输已开启"
+        if (Build.VERSION.SDK_INT < 29) return false to "声音传输需要 Android 10 或更高版本"
+        val p = projection ?: return false to "尚未开启屏幕采集，请先在手机上允许屏幕采集"
+        if (!micGranted()) return false to "未授予麦克风权限（用于声音传输），请在 vitRemote 界面里允许"
+        return try {
+            // Upgrade the FGS type to include microphone now that permission is held
+            try { startForegroundCompat() } catch (e: Throwable) {
+                Diag.logError("capture", "前台服务类型升级失败（继续尝试采集）", e)
+            }
+            val config = AudioPlaybackCaptureConfiguration.Builder(p)
+                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                .build()
+            val minBuf = AudioRecord.getMinBufferSize(
+                16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            val rec = AudioRecord.Builder()
+                .setAudioPlaybackCaptureConfig(config)
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(16000)
+                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(maxOf(minBuf * 2, 12800))
+                .build()
+            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                try { rec.release() } catch (_: Throwable) {}
+                return false to "声音采集初始化失败，该设备可能不支持"
+            }
+            rec.startRecording()
+            if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                try { rec.release() } catch (_: Throwable) {}
+                return false to "声音采集启动失败（可能被系统限制）"
+            }
+            audioRecord = rec
+            audioRunning = true
+            audioThread = Thread({ audioLoop(rec) }, "vit-audio").apply { isDaemon = true; start() }
+            Diag.log("capture", "声音传输已开启（16kHz 单声道 PCM）")
+            true to "声音传输已开启"
+        } catch (e: Throwable) {
+            Diag.logError("capture", "声音采集启动失败", e)
+            audioRunning = false
+            false to "声音采集启动失败：${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
+    private fun audioLoop(rec: AudioRecord) {
+        val buf = ByteArray(1 + 3200) // 100 ms of 16 kHz mono PCM16, plus type byte
+        var errors = 0
+        while (audioRunning && audioRecord === rec) {
+            val r = try { rec.read(buf, 1, 3200) } catch (_: Throwable) { -1 }
+            when {
+                r > 0 -> {
+                    errors = 0
+                    val msg = ByteArray(1 + r)
+                    msg[0] = MSG_AUDIO.toByte()
+                    System.arraycopy(buf, 1, msg, 1, r)
+                    RemoteService.instance?.broadcastAudio(msg)
+                }
+                r == 0 -> try { Thread.sleep(10) } catch (_: InterruptedException) { break }
+                else -> {
+                    if (!audioRunning) break
+                    if (++errors > 20) {
+                        Diag.log("capture", "声音采集读取连续失败，已停止")
+                        stopAudio()
+                        RemoteService.instance?.onAudioFailed("声音采集失败，已关闭声音传输")
+                        break
+                    }
+                    try { Thread.sleep(100) } catch (_: InterruptedException) { break }
+                }
+            }
+        }
+    }
+
+    /** Returns true if audio was running. Safe to call repeatedly. */
+    fun stopAudio(): Boolean {
+        val was = audioRunning
+        audioRunning = false
+        val rec = audioRecord
+        audioRecord = null
+        if (rec != null) {
+            try { rec.stop() } catch (_: Throwable) {}
+            try { rec.release() } catch (_: Throwable) {}
+        }
+        audioThread?.interrupt()
+        audioThread = null
+        if (was) Diag.log("capture", "声音传输已停止")
+        return was
     }
 }

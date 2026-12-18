@@ -13,30 +13,35 @@ body{background:var(--bg);color:var(--on);font:400 14px/20px system-ui,-apple-sy
 .ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .app{height:100%;display:flex;gap:28px;padding:20px;justify-content:center;align-items:stretch}
 .phone{height:100%;display:flex;gap:12px;align-items:center;min-width:0}
-.col{height:100%;display:flex;flex-direction:column;align-items:center;gap:10px}
-#scr{height:calc(100% - 82px);flex:none;aspect-ratio:9/19.5;background:#000;border-radius:24px;overflow:hidden;position:relative;touch-action:none;user-select:none;box-shadow:0 2px 12px rgba(0,0,0,.25);cursor:pointer}
+.col{height:100%;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
+#scr{height:calc(100% - 118px);flex:none;aspect-ratio:9/19.5;background:#000;border-radius:24px;overflow:hidden;position:relative;touch-action:none;user-select:none;box-shadow:0 2px 12px rgba(0,0,0,.25);cursor:pointer}
 #scr video,#scr img,#scr canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;pointer-events:none;-webkit-user-drag:none}
-#ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#9a9aa6;pointer-events:none;text-align:center;padding:16px}
+#ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#d6d6e0;background:rgba(0,0,0,.45);pointer-events:none;text-align:center;padding:16px;z-index:2}
 #ph .ic{width:40px;height:40px}
+#screen-off{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff;background:rgba(0,0,0,.62);text-align:center;padding:16px;z-index:4;pointer-events:none;font-size:16px}
+#screen-off button{pointer-events:auto;height:44px;padding:0 28px;border-radius:22px;background:var(--primary);color:var(--on-primary);font-weight:500}
 .nav{display:flex;gap:4px;background:var(--s1);border-radius:28px;padding:4px}
 .side{display:flex;flex-direction:column;gap:10px}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;position:relative;overflow:hidden;-webkit-tap-highlight-color:transparent;touch-action:none}
 button::after{content:"";position:absolute;inset:0;background:currentColor;opacity:0;transition:opacity .15s}
 button:hover::after{opacity:.08}button:active::after,button.held::after{opacity:.16}
+button:disabled{opacity:.45;cursor:default}
 .ib{min-width:52px;height:52px;padding:0 10px;border-radius:26px;display:flex;align-items:center;justify-content:center;background:var(--s1);color:var(--var);font-size:13px;font-weight:500;white-space:nowrap}
 .nav .ib{width:76px;height:44px;border-radius:22px;background:none}
 #pw{background:var(--pc);color:var(--on-pc)}
 #pw .ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--primary) var(--p,0%),transparent 0);-webkit-mask:radial-gradient(circle,transparent 21px,#000 22px);mask:radial-gradient(circle,transparent 21px,#000 22px)}
-.panel{width:300px;display:flex;flex-direction:column;gap:12px;min-height:0}
+#btn-panel-toggle{position:fixed;top:12px;right:12px;z-index:8;height:40px;padding:0 16px;border-radius:20px;background:var(--pc);color:var(--on-pc);font-weight:500;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.panel{width:330px;flex:none;display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;padding:54px 2px 16px;scrollbar-width:thin}
 .head{display:flex;align-items:center;gap:10px}
 .head h1{font-size:22px;font-weight:400;margin:0}
-.chip{margin-left:auto;display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--outline);border-radius:8px;font-size:12px;font-weight:500;color:var(--var)}
-.chip i{width:8px;height:8px;border-radius:50%;background:var(--error)}
-.seg{display:flex;border:1px solid var(--outline);border-radius:20px;overflow:hidden;height:36px}
+.chip{margin-left:auto;display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--outline);border-radius:8px;font-size:12px;font-weight:500;color:var(--var);white-space:nowrap}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--error);flex:none}
+#update-hint{display:none;background:var(--pc);color:var(--on-pc);border-radius:14px;padding:10px 14px;font-size:13px;font-weight:500}
+.seg{display:flex;border:1px solid var(--outline);border-radius:20px;overflow:hidden;height:36px;flex:none}
 .seg button{flex:1;font-size:13px;font-weight:500;border-left:1px solid var(--outline);display:flex;align-items:center;justify-content:center;gap:4px}
 .seg button:first-child{border-left:0}
 .seg button.on{background:var(--pc);color:var(--on-pc)}
-.card{background:var(--s1);border-radius:20px;padding:6px 16px;overflow:auto;min-height:0}
+.card{background:var(--s1);border-radius:20px;padding:6px 16px;flex:none}
 .li{display:flex;gap:14px;align-items:center;padding:8px 0}
 .li div{min-width:0;flex:1}
 .li small{display:block;font-size:11px;color:var(--var);line-height:14px}
@@ -45,7 +50,23 @@ button:hover::after{opacity:.08}button:active::after,button.held::after{opacity:
 .kb{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--var);padding:0 4px}
 .kb.on{color:var(--primary)}
 #stat{font-size:11px;color:var(--var);height:14px;white-space:nowrap}
-@media (max-width:760px){.panel{display:none}.app{padding:12px}}
+#main-status{font-size:11px;color:var(--var);max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;padding:8px 0}
+.fields div{min-width:0}
+.fields small{display:block;font-size:11px;color:var(--var);line-height:14px}
+.fields b{font-weight:400;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plain{font-size:12px;line-height:17px;margin:6px 0;word-break:break-all}
+.plain.err{color:var(--error)}
+.rowbtns{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.rowbtns button,.agent button{height:34px;padding:0 14px;border-radius:17px;background:var(--pc);color:var(--on-pc);font-weight:500}
+@media (min-width:901px){body:not(.panel-open) .panel{display:none}}
+@media (max-width:900px){
+ .app{padding:12px;gap:10px}
+ .panel{position:fixed;top:0;right:0;bottom:0;z-index:7;width:min(350px,94vw);background:var(--bg);box-shadow:-4px 0 24px rgba(0,0,0,.3);padding:56px 14px 20px;transform:translateX(106%);transition:transform .22s ease}
+ body.panel-open .panel{transform:translateX(0)}
+ .head{padding-right:0}
+}
+@media (max-width:480px){.side .ib{min-width:46px;padding:0 6px}.nav .ib{width:64px}}
 #login{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9}
 .dialog{background:var(--s2);border-radius:28px;padding:24px;width:min(320px,90vw);text-align:center}
 .dialog h2{font-size:22px;font-weight:400;margin:10px 0 18px}
@@ -57,19 +78,27 @@ button:hover::after{opacity:.08}button:active::after,button.held::after{opacity:
 .dialog input:focus{border:2px solid var(--primary)}
 #lerr{color:var(--error);font-size:12px;min-height:18px;margin:6px 0}
 .filled{background:var(--primary);color:var(--on-primary);height:40px;border-radius:20px;padding:0 24px;font-weight:500;width:100%}
-.agent{background:var(--s1);border-radius:20px;padding:10px 16px;font-size:13px;overflow:auto;min-height:0}
+.agent{background:var(--s1);border-radius:20px;padding:10px 16px;font-size:13px;flex:none}
 .agent summary{cursor:pointer;font-weight:500;padding:4px 0}
+.agent h3{font-size:13px;font-weight:600;margin:14px 0 4px}
 .agent .row{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
 .agent label{display:flex;gap:4px;align-items:center}
-.agent input[type=number]{width:64px;height:34px;border:1px solid var(--outline);border-radius:8px;background:none;color:inherit;font:inherit;padding:0 8px}
-.agent input[type=text]{flex:1;min-width:120px;height:34px;border:1px solid var(--outline);border-radius:8px;background:none;color:inherit;font:inherit;padding:0 8px}
-.agent button{height:34px;padding:0 14px;border-radius:17px;background:var(--pc);color:var(--on-pc);font-weight:500}
+.agent input[type=number]{width:60px;height:34px;border:1px solid var(--outline);border-radius:8px;background:none;color:inherit;font:inherit;padding:0 8px}
+.agent input[type=text]{flex:1;min-width:110px;height:34px;border:1px solid var(--outline);border-radius:8px;background:none;color:inherit;font:inherit;padding:0 8px}
+.agent textarea{width:100%;min-height:72px;border:1px solid var(--outline);border-radius:12px;background:none;color:inherit;font:inherit;padding:8px;resize:vertical}
 .agent pre{white-space:pre-wrap;word-break:break-all;font-size:11px;line-height:15px;background:var(--bg);border-radius:12px;padding:8px;max-height:220px;overflow:auto}
 .agent code{font-size:11px}
+.agent progress{width:100%;height:10px;accent-color:var(--primary)}
+.agent input[type=file]{max-width:100%;font:inherit;font-size:12px}
+.agent input[type=range]{accent-color:var(--primary)}
+#ui-list{display:flex;flex-direction:column;gap:4px;max-height:320px;overflow:auto;margin:8px 0}
+#ui-list button{height:auto;min-height:36px;border-radius:10px;background:var(--bg);color:var(--on);font-weight:400;text-align:left;padding:6px 10px;line-height:16px;white-space:normal;word-break:break-all}
+#ui-list button small{display:block;color:var(--var);font-size:11px}
+#screenshot-preview{max-width:100%;border-radius:12px;display:none;margin:8px 0;background:#000}
 #cursor{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #ff5252;border-radius:50%;pointer-events:none;z-index:3;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 #cursor::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#ff5252;border-radius:50%}
 #scr:focus{outline:3px solid var(--primary);outline-offset:2px}
-#snack{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);background:var(--on);color:var(--bg);padding:12px 16px;border-radius:6px;opacity:0;transition:.2s;pointer-events:none;z-index:10}
+#snack{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);background:var(--on);color:var(--bg);padding:12px 16px;border-radius:6px;opacity:0;transition:.2s;pointer-events:none;z-index:10;max-width:92vw;text-align:center}
 #snack.show{opacity:1;transform:translate(-50%,0)}
 </style>
 </head>
@@ -83,38 +112,65 @@ button:hover::after{opacity:.08}button:active::after,button.held::after{opacity:
  </div>
  <p class="pinhint">增强 PIN 可带连字符粘贴，不区分大小写</p>
  <div id="lerr" aria-live="polite"></div>
- <button class="filled" id="btn-connect" data-testid="btn-connect" aria-label="连接手机" onclick="login()">连接</button>
+ <button class="filled" id="btn-connect" data-testid="btn-connect" aria-label="连接手机">连接</button>
 </div></div>
+
+<button id="btn-panel-toggle" data-testid="btn-panel-toggle" aria-label="显示或隐藏状态与智能体面板" aria-expanded="true">状态/智能体</button>
 
 <main class="app" aria-label="vitRemote 手机远程控制">
  <div class="phone">
   <div class="col">
-   <div id="scr" data-testid="phone-screen" tabindex="0" role="img" aria-label="手机画面，未连接。用方向键移动光标，Enter 点击，Esc 返回"><video id="vid" muted playsinline></video><canvas id="cv"></canvas><img id="img" alt="手机画面"><div id="cursor" style="left:50%;top:50%"></div><div id="ph"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span id="phTxt">正在连接…</span></div></div>
+   <div id="scr" data-testid="phone-screen" tabindex="0" role="img" aria-label="手机画面，未连接。直接敲键盘发送到手机，Esc 返回，Alt 加方向键移动光标"><video id="vid" muted playsinline></video><canvas id="cv"></canvas><img id="img" alt="手机画面"><div id="cursor" style="left:50%;top:50%"></div><div id="ph"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span id="phTxt">正在连接…</span></div><div id="screen-off" data-testid="screen-off"><span>手机已熄屏，可点唤醒</span><button id="btn-wake-overlay" data-testid="btn-wake-overlay" aria-label="唤醒手机屏幕">唤醒</button></div></div>
    <nav class="nav" aria-label="系统导航">
-    <button class="ib" id="btn-back" data-testid="btn-back" aria-label="返回" title="返回（Esc）" onclick="a('back')">◀ 返回</button>
-    <button class="ib" id="btn-home" data-testid="btn-home" aria-label="主页" title="主页" onclick="a('home')">○ 主页</button>
-    <button class="ib" id="btn-recents" data-testid="btn-recents" aria-label="多任务" title="多任务" onclick="a('recents')">□ 多任务</button>
+    <button class="ib" id="btn-back" data-testid="btn-back" aria-label="返回" title="返回（Esc）">◀ 返回</button>
+    <button class="ib" id="btn-home" data-testid="btn-home" aria-label="主页" title="主页">○ 主页</button>
+    <button class="ib" id="btn-recents" data-testid="btn-recents" aria-label="多任务" title="多任务">□ 多任务</button>
    </nav>
    <div id="stat"></div>
+   <div id="main-status" data-testid="main-status" aria-live="polite">未连接 · 最近错误：无</div>
   </div>
   <div class="side">
    <button class="ib" id="pw" data-testid="btn-power" aria-label="电源" title="点按：熄屏/唤醒 · 长按：电源菜单"><span class="ring"></span>电源</button>
    <button class="ib" id="vu" data-testid="btn-volume-up" aria-label="音量加" title="音量加">音量+</button>
    <button class="ib" id="vd" data-testid="btn-volume-down" aria-label="音量减" title="音量减">音量−</button>
-   <button class="ib" id="btn-screenshot" data-testid="btn-screenshot" aria-label="截图" title="保存截图" onclick="shot()">截图</button>
+   <button class="ib" id="btn-screenshot" data-testid="btn-screenshot" aria-label="截图" title="截图并预览">截图</button>
   </div>
  </div>
- <aside class="panel" aria-label="状态与控制面板">
+ <aside class="panel" id="panel" data-testid="panel" aria-label="状态与控制面板">
   <div class="head"><h1>vitRemote</h1><span class="chip"><i id="dot"></i><span id="stt" data-testid="connection-status" aria-live="polite">未连接</span></span></div>
+  <div id="update-hint" data-testid="update-hint" aria-live="polite"></div>
   <div class="seg" id="seg" data-testid="quality-select" role="group" aria-label="画质选择"><button data-q="auto" aria-label="画质自动">自动</button><button data-q="low" aria-label="画质低">低画质</button><button data-q="med" aria-label="画质中">中画质</button><button data-q="high" aria-label="画质高">高画质</button></div>
   <a id="fast" class="kb" style="display:none;text-decoration:none;color:var(--primary)"><span>切换到低延迟模式（HTTPS）</span></a>
   <button class="kb" id="kb" title="点这里用中文输入法打字" style="text-align:left"><span>中文输入：点这里打字，或直接敲键盘发送</span></button>
+
+  <section class="card" aria-label="状态">
+   <div class="fields">
+    <div><small>屏幕</small><b id="field-screen" data-testid="field-screen">未知</b></div>
+    <div><small>锁屏</small><b id="field-lock" data-testid="field-lock">未知</b></div>
+    <div><small>前台应用</small><b id="field-foreground" data-testid="field-foreground">未知</b></div>
+    <div><small>方向</small><b id="field-orientation" data-testid="field-orientation">未知</b></div>
+    <div><small>Root 通道</small><b id="field-root" data-testid="field-root">未知</b></div>
+    <div><small>捕获模式</small><b id="field-capture" data-testid="field-capture">未知</b></div>
+    <div><small>帧率 / 延迟</small><b id="field-fps" data-testid="field-fps">—</b></div>
+    <div><small>音频</small><b id="field-audio" data-testid="field-audio">关</b></div>
+    <div><small>版本</small><b id="field-version" data-testid="field-version">未知</b></div>
+    <div><small>增强 PIN</small><b id="field-strong-pin" data-testid="field-strong-pin">未知</b></div>
+   </div>
+   <p class="plain" id="device-info-text" data-testid="device-info-text" aria-live="polite">设备状态：未连接</p>
+   <p class="plain" id="last-ack" data-testid="last-ack" aria-live="polite">最近指令结果：无</p>
+   <p class="plain err" id="last-error" data-testid="last-error" aria-live="polite">最近错误：无</p>
+   <div class="rowbtns">
+    <button id="btn-wake" data-testid="btn-wake" aria-label="唤醒手机屏幕">唤醒</button>
+    <button id="btn-keyframe" data-testid="btn-keyframe" aria-label="请求关键帧修复花屏">请求关键帧</button>
+    <button id="btn-info-refresh" data-testid="btn-info-refresh" aria-label="刷新设备状态">刷新状态</button>
+   </div>
+  </section>
+
   <div class="card" id="info" data-testid="device-info" aria-label="设备信息"></div>
+
   <details class="agent" id="agent-panel" data-testid="agent-panel">
    <summary>智能体控制（调试）</summary>
-   <p id="device-info-text" data-testid="device-info-text" aria-live="polite">设备状态：未连接</p>
-   <p id="last-error" data-testid="last-error" aria-live="polite">最近错误：无</p>
-   <p id="cursor-pos" data-testid="cursor-pos" aria-live="polite">光标坐标：X 50%，Y 50%（点画面后用方向键移动，Enter 点击）</p>
+   <p id="cursor-pos" data-testid="cursor-pos" aria-live="polite">光标坐标：X 50%，Y 50%（点画面定位，Alt+方向键移动）</p>
    <div class="row">
     <label>X% <input id="agent-x" data-testid="agent-x" type="number" min="0" max="100" value="50" aria-label="点击横坐标百分比"></label>
     <label>Y% <input id="agent-y" data-testid="agent-y" type="number" min="0" max="100" value="50" aria-label="点击纵坐标百分比"></label>
@@ -122,15 +178,54 @@ button:hover::after{opacity:.08}button:active::after,button.held::after{opacity:
     <button id="btn-agent-long" data-testid="btn-agent-long" aria-label="按坐标长按">长按</button>
    </div>
    <div class="row" role="group" aria-label="滑动方向">
-    <button data-testid="btn-swipe-up" aria-label="向上滑" onclick="vitRemote.swipe('up')">向上滑</button>
-    <button data-testid="btn-swipe-down" aria-label="向下滑" onclick="vitRemote.swipe('down')">向下滑</button>
-    <button data-testid="btn-swipe-left" aria-label="向左滑" onclick="vitRemote.swipe('left')">向左滑</button>
-    <button data-testid="btn-swipe-right" aria-label="向右滑" onclick="vitRemote.swipe('right')">向右滑</button>
+    <button id="btn-swipe-up" data-testid="btn-swipe-up" aria-label="向上滑">向上滑</button>
+    <button id="btn-swipe-down" data-testid="btn-swipe-down" aria-label="向下滑">向下滑</button>
+    <button id="btn-swipe-left" data-testid="btn-swipe-left" aria-label="向左滑">向左滑</button>
+    <button id="btn-swipe-right" data-testid="btn-swipe-right" aria-label="向右滑">向右滑</button>
    </div>
+   <h3>拖拽 / 按坐标滑动</h3>
    <div class="row">
-    <input id="agent-text" data-testid="agent-text" type="text" placeholder="要发送到手机的文字" aria-label="要发送到手机的文字">
-    <button id="btn-agent-send" data-testid="btn-agent-send" aria-label="发送文本">发送文本</button>
+    <label>起X% <input id="drag-x1" data-testid="drag-x1" type="number" min="0" max="100" value="50" aria-label="拖拽起点横坐标百分比"></label>
+    <label>起Y% <input id="drag-y1" data-testid="drag-y1" type="number" min="0" max="100" value="70" aria-label="拖拽起点纵坐标百分比"></label>
+    <label>止X% <input id="drag-x2" data-testid="drag-x2" type="number" min="0" max="100" value="50" aria-label="拖拽终点横坐标百分比"></label>
+    <label>止Y% <input id="drag-y2" data-testid="drag-y2" type="number" min="0" max="100" value="30" aria-label="拖拽终点纵坐标百分比"></label>
+    <label>时长ms <input id="drag-ms" data-testid="drag-ms" type="number" min="50" max="5000" value="400" aria-label="拖拽时长毫秒"></label>
+    <button id="btn-drag" data-testid="btn-drag" aria-label="执行拖拽">拖拽</button>
+    <button id="btn-swipe-coords" data-testid="btn-swipe-coords" aria-label="按坐标滑动">滑动</button>
    </div>
+   <h3>双指缩放（pinch）</h3>
+   <div class="row">
+    <label>中心X% <input id="pinch-x" data-testid="pinch-x" type="number" min="0" max="100" value="50" aria-label="缩放中心横坐标百分比"></label>
+    <label>中心Y% <input id="pinch-y" data-testid="pinch-y" type="number" min="0" max="100" value="50" aria-label="缩放中心纵坐标百分比"></label>
+    <label>比例 <input id="pinch-scale" data-testid="pinch-scale" type="number" min="0.1" max="5" step="0.1" value="1.5" aria-label="缩放比例，大于1放大小于1缩小"></label>
+    <label>时长ms <input id="pinch-ms" data-testid="pinch-ms" type="number" min="50" max="5000" value="400" aria-label="缩放时长毫秒"></label>
+    <button id="btn-pinch" data-testid="btn-pinch" aria-label="执行双指缩放">缩放</button>
+   </div>
+   <h3>文本与剪贴板</h3>
+   <textarea id="agent-text" data-testid="agent-text" placeholder="要发送到手机的文字，可粘贴长文本、网址、多行内容，原样发送" aria-label="要发送到手机的文字"></textarea>
+   <div class="row">
+    <button id="btn-agent-send" data-testid="btn-agent-send" aria-label="发送文本到手机">发送文本</button>
+    <button id="btn-clip-get" data-testid="btn-clip-get" aria-label="读取手机剪贴板">读取手机剪贴板</button>
+    <button id="btn-clip-set" data-testid="btn-clip-set" aria-label="把文本框内容写入手机剪贴板">写入手机剪贴板</button>
+   </div>
+   <p class="plain" id="clip-status" data-testid="clip-status" aria-live="polite">剪贴板：未操作（读取结果会填到上面的文本框，可复制）</p>
+   <p>键盘支持（焦点不在输入框时）：字母、数字、标点（含 Shift 符号）直接发送；退格连删；回车发送；Esc 返回；Tab、方向键、Home、End、PageUp、PageDown、Delete、空格作为按键发送；Ctrl+A/C/X/Z 发送组合键，Ctrl+V 优先读浏览器剪贴板再发送文本（读不到则发组合键）；中文输入法组合完成后整段发送。Alt+方向键移动网页光标。</p>
+   <h3>手机音频</h3>
+   <div class="row">
+    <button id="btn-audio-toggle" data-testid="btn-audio-toggle" aria-label="开启或关闭手机音频" aria-pressed="false">音频：关</button>
+    <label>音量 <input id="audio-gain" data-testid="audio-gain" type="range" min="0" max="100" value="80" aria-label="音频音量"></label>
+    <label><input id="audio-mute" data-testid="audio-mute" type="checkbox" aria-label="音频静音"> 静音</label>
+   </div>
+   <p class="plain" id="audio-status" data-testid="audio-status" aria-live="polite">音频：关（默认关，点开关开启）</p>
+   <h3>上传文件到手机</h3>
+   <p>仅增强 PIN 模式可上传，单文件上限 200MB。</p>
+   <div class="row">
+    <input id="upload-file" data-testid="upload-file" type="file" aria-label="选择要上传的文件">
+    <button id="btn-upload" data-testid="btn-upload" aria-label="上传文件到手机">上传</button>
+    <button id="btn-open-upload" data-testid="btn-open-upload" aria-label="在手机上打开刚上传的文件安装" style="display:none">在手机上打开安装</button>
+   </div>
+   <progress id="upload-progress" data-testid="upload-progress" max="100" value="0" aria-label="上传进度"></progress>
+   <p class="plain" id="upload-status" data-testid="upload-status" aria-live="polite">上传：未开始</p>
    <p>系统键用画面下方和右侧的返回、主页、多任务、电源、音量、截图按钮。</p>
    <div class="row">
     <button id="btn-diag" data-testid="btn-diag" aria-label="刷新诊断日志">刷新诊断日志</button>
@@ -138,15 +233,58 @@ button:hover::after{opacity:.08}button:active::after,button.held::after{opacity:
    <pre id="diag-log" data-testid="diag-log" aria-label="诊断日志">（连接后点「刷新诊断日志」）</pre>
    <details>
     <summary>JS API 用法（window.vitRemote）</summary>
-    <p>坐标都是百分比 0–100。先看 <code>vitRemote.state()</code> 判断是否已连接。</p>
-    <pre>vitRemote.state()              // 连接/画面/画质等状态（不含 PIN）
-vitRemote.tap(50, 50)          // 点击屏幕中心
-vitRemote.longPress(50, 50)    // 长按
-vitRemote.swipe('up')          // up/down/left/right 滑动
-vitRemote.typeText('你好')     // 发送中文文本
-vitRemote.key('back')          // back/home/recents/power/volume-up/volume-down
-vitRemote.screenshot()         // 截图并下载</pre>
+    <p>坐标都是百分比 0–100。除 state() 同步返回外，其余都返回 Promise，resolve 为服务端 ack：{ok, m 中文说明, ch 通道, data}；失败也 resolve（ok=false），不抛异常（screenshot 失败除外）。先看 <code>vitRemote.state()</code> 判断是否已连接，state 不含 PIN。</p>
+    <pre>vitRemote.state()               // 连接/屏幕/锁屏/前台/Root/画质/版本/是否有新版等（不含 PIN）
+await vitRemote.tap(50, 50)     // 点击
+await vitRemote.longPress(50, 50, 600)
+await vitRemote.drag(50, 70, 50, 30, 400)
+await vitRemote.swipe('up')     // 或 swipe(x1,y1,x2,y2,ms)
+await vitRemote.pinch(50, 50, 1.5)  // 比例&gt;1 放大
+await vitRemote.typeText('你好 https://example.com/a?b=1')
+await vitRemote.key('back')     // back/home/recents/power/volume-up/volume-down/tab/up/down/left/right/space/enter…
+await vitRemote.combo(['ctrl','a'])
+await vitRemote.uiTree()        // ack.data.nodes 界面节点
+await vitRemote.findText('设置') // ack.data.matches
+await vitRemote.tapText('设置')
+await vitRemote.waitForText('完成', 10000)
+await vitRemote.scrollUntilText('关于手机', 10)
+await vitRemote.screenshot()    // 返回 dataURL，并显示预览
+await vitRemote.clipboardGet()  // ack.data.text
+await vitRemote.clipboardSet('要复制的文字')
+await vitRemote.wake()
+await vitRemote.refreshLog()
+await vitRemote.batch([{a:'tapText',s:'设置'},{a:'wait',ms:500},{a:'tap',x:50,y:50}])
+                                // 顺序执行，返回每步 ack 数组；坐标百分比</pre>
    </details>
+  </details>
+
+  <details class="agent" id="ui-panel" data-testid="ui-panel">
+   <summary>界面文字（无障碍节点）</summary>
+   <div class="row">
+    <button id="btn-ui-refresh" data-testid="btn-ui-refresh" aria-label="刷新界面文字列表">刷新</button>
+    <label><input id="ui-auto" data-testid="ui-auto" type="checkbox" aria-label="自动刷新界面文字"> 自动刷新（2 秒）</label>
+   </div>
+   <div id="ui-list" data-testid="ui-list" aria-label="界面节点列表，点一行按坐标点击"></div>
+   <div class="row">
+    <input id="ui-text-input" data-testid="ui-text-input" type="text" placeholder="要查找/点击的文字" aria-label="要查找或点击的文字">
+   </div>
+   <div class="row">
+    <button id="btn-find-text" data-testid="btn-find-text" aria-label="查找文字">查找</button>
+    <button id="btn-tap-text" data-testid="btn-tap-text" aria-label="按文字点击">按文字点击</button>
+    <button id="btn-wait-text" data-testid="btn-wait-text" aria-label="等待文字出现">等待文字</button>
+    <label>最多滑 <input id="ui-scroll-max" data-testid="ui-scroll-max" type="number" min="1" max="50" value="10" aria-label="滚动查找最多滑动次数"> 次</label>
+    <button id="btn-scroll-text" data-testid="btn-scroll-text" aria-label="滚动查找文字">滚动查找</button>
+   </div>
+   <pre id="ui-result" data-testid="ui-result" aria-label="界面文字操作结果">（点「刷新」看当前界面节点）</pre>
+  </details>
+
+  <details class="agent" id="shot-panel" data-testid="shot-panel">
+   <summary>截图预览</summary>
+   <img id="screenshot-preview" data-testid="screenshot-preview" alt="手机截图预览">
+   <div class="row">
+    <button id="btn-screenshot-download" data-testid="btn-screenshot-download" aria-label="下载截图" disabled>下载截图</button>
+   </div>
+   <p class="plain" id="shot-status" data-testid="shot-status" aria-live="polite">截图：未截图（点画面右侧「截图」按钮）</p>
   </details>
  </aside>
 </main>
@@ -157,9 +295,57 @@ vitRemote.screenshot()         // 截图并下载</pre>
 const $=id=>document.getElementById(id);
 const vid=$('vid'),img=$('img'),scr=$('scr'),cv=$('cv'),cx=cv.getContext('2d');
 let ws,retry=0,timer,info={},q=localStorage.q||'auto',sent='',frames=0,bytes=0,lastJpg=null;
+let lastError='',lastAck=null,lastFps=0,lastKbps=0,lastLatency=null,lastFrameAt=0;
+let snackErrAt=0;
 const snack=m=>{const s=$('snack');s.textContent=m;s.classList.add('show');clearTimeout(s._h);s._h=setTimeout(()=>s.classList.remove('show'),2500)};
 const send=m=>{if(ws&&ws.readyState==1)ws.send(m)};
-const a=x=>send('a:'+x);
+const isConnected=()=>!!(authed&&ws&&ws.readyState==1);
+function setError(m){lastError=m||'';$('last-error').textContent='最近错误：'+(m||'无');updateMainStatus()}
+function updateMainStatus(){$('main-status').textContent=$('stt').textContent+' · 最近错误：'+(lastError||'无')}
+
+/* ================= 指令 Promise 化（J: 协议） =================
+   发 J:{"id":数字,"a":"动作",...}，坐标 0..10000 整数；
+   服务端回 {"t":"ack","id":..,"ok":bool,"m":"中文","ch":"无障碍|Root|系统","data":{}}。
+   sendCmd 永远 resolve 一个 ack 对象（失败 ok=false），不 reject、不排队。 */
+let cmdSeq=0;const pending=new Map();
+const ACT_CN={tap:'点击',long:'长按',drag:'拖拽',swipe:'滑动',pinch:'双指缩放',global:'系统键',volume:'音量',power:'电源',wake:'唤醒',text:'发送文本',backspace:'退格',enter:'回车',key:'按键',combo:'组合键',ui:'读取界面',find:'查找文字',tapText:'按文字点击',waitText:'等待文字',scrollText:'滚动查找',clipGet:'读取剪贴板',clipSet:'写入剪贴板',shot:'截图',audio:'音频开关',keyframe:'请求关键帧',openUpload:'打开上传文件',diag:'诊断日志',info:'刷新状态',wait:'等待'};
+function showAck(ack,action){
+ lastAck=ack;
+ const name=ACT_CN[action]||action||'指令';
+ $('last-ack').textContent=`最近指令结果：${name} ${ack.ok?'成功':'失败'}，通道：${ack.ch||'无'}，说明：${ack.m||(ack.ok?'已执行':'无说明')}（#${ack.id}）`;
+ if(!ack.ok){setError(ack.m||(name+'失败'));
+  const n=Date.now();if(n-snackErrAt>2000){snackErrAt=n;snack(ack.m||(name+'失败'))}}
+}
+function failAck(id,action,m){const ack={t:'ack',id,ok:false,m,ch:'',data:{}};showAck(ack,action);return ack}
+function sendCmd(action,params){
+ params=params||{};
+ const id=++cmdSeq;
+ if(!isConnected())return Promise.resolve(failAck(id,action,'未连接，指令未发送'));
+ let timeout=params._timeoutMs||15000;
+ if(action=='waitText')timeout=(params.timeoutMs||10000)+5000;
+ if(action=='scrollText')timeout=Math.min(90000,(params.max||10)*4000+10000);
+ if(action=='shot')timeout=Math.max(timeout,20000);
+ const body={id,a:action};
+ for(const k in params)if(k!='_timeoutMs'&&params[k]!==undefined)body[k]=params[k];
+ return new Promise(resolve=>{
+  const to=setTimeout(()=>{if(pending.delete(id))resolve(failAck(id,action,'指令超时，手机未回应'))},timeout);
+  pending.set(id,{action,resolve,to});
+  try{ws.send('J:'+JSON.stringify(body))}
+  catch(e){clearTimeout(to);pending.delete(id);resolve(failAck(id,action,'发送失败：'+e.message))}
+ });
+}
+function onAck(m){
+ const p=pending.get(m.id);
+ const ack={t:'ack',id:m.id,ok:!!m.ok,m:m.m||'',ch:m.ch||'',data:m.data||{}};
+ if(p){pending.delete(m.id);clearTimeout(p.to);showAck(ack,p.action);p.resolve(ack)}
+ else showAck(ack,'');
+}
+function failAllPending(m){
+ for(const[id,p]of pending){clearTimeout(p.to);p.resolve(failAck(id,p.action,m))}
+ pending.clear();
+}
+const pct=v=>Math.round(Math.min(100,Math.max(0,+v||0))*100); // 百分比 -> 0..10000
+const clampPct=v=>Math.min(100,Math.max(0,+v||0));
 
 /* ================= Minimal H.264 -> fragmented MP4 muxer for MSE ================= */
 const U=a=>new Uint8Array(a),u32=n=>[n>>>24&255,n>>>16&255,n>>>8&255,n&255],str=s=>[...s].map(c=>c.charCodeAt(0)),Z=n=>new Array(n).fill(0);
@@ -184,55 +370,77 @@ function fragment(seq,dts,dur,key,data){
  return cat([box('moof',box('mfhd',U([0,0,0,0,...u32(seq)])),traf),box('mdat',data)]);
 }
 
-/* ================= Video player (MSE, low-latency) ================= */
+/* ================= Video player (MSE / WebCodecs / JPEG) + 花屏恢复 ================= */
 const P={ms:null,sb:null,queue:[],ready:false,key:false,seq:1,dts:0,dur:1,last:0,w:0,h:0,arr:{}};
 if(vid.requestVideoFrameCallback){const cb=(now,m)=>{const k=Math.round(m.mediaTime*1000),t0=P.arr[k];if(t0){lat(m.expectedDisplayTime-t0);delete P.arr[k]}vid.requestVideoFrameCallback(cb)};vid.requestVideoFrameCallback(cb)}
 function hex(n){return n.toString(16).padStart(2,'0')}
 // WebCodecs (lowest latency) is only exposed on secure origins: localhost / https
-const WC={dec:null,csd:null,key:false,ts:0,arr:new Map()};
+const WC={dec:null,csd:null,key:false,ts:0,arr:new Map(),skips:0};
 let latSum=0,latN=0;const lat=v=>{if(v>=0&&v<5000){latSum+=v;latN++}};
+let keyReqAt=0,keyRetryTimer=0;
+function requestKeyframe(why){
+ const n=Date.now();if(n-keyReqAt<800)return;keyReqAt=n;
+ if(isConnected())send('K'); // 请求服务端重发 config + 关键帧
+ clearTimeout(keyRetryTimer);
+ keyRetryTimer=setTimeout(()=>{if(isConnected()&&Date.now()-lastFrameAt>2500&&info.screenOn!==false)send('K')},3000);
+}
+function resetDecoder(why){
+ // 保留最后一帧：不隐藏 canvas/video、不清 src，只重置解码器并请求关键帧
+ if(WC.dec){try{WC.dec.close()}catch(e){}WC.dec=null}
+ WC.key=false;WC.arr.clear();WC.skips=0;
+ P.ready=false;P.sb=null;P.queue=[];P.key=false;P.ms=null;
+ setError(why+'，已重置解码器并请求关键帧');
+ requestKeyframe(why);
+}
 function onConfig(d){
  const w=d[1]<<8|d[2],h=d[3]<<8|d[4];let sps,pps;
  for(const n of nalus(d.subarray(5))){const t=n[0]&31;if(t==7)sps=n;else if(t==8)pps=n}
  if(!sps||!pps)return;
  if(window.VideoDecoder){
   try{WC.dec&&WC.dec.close()}catch(e){}
-  WC.csd=d.subarray(5).slice();WC.key=false;
-  WC.dec=new VideoDecoder({output:f=>{const t0=WC.arr.get(f.timestamp);if(t0){lat(performance.now()-t0);WC.arr.delete(f.timestamp)}if(cv.width!=f.displayWidth||cv.height!=f.displayHeight){cv.width=f.displayWidth;cv.height=f.displayHeight}cx.drawImage(f,0,0);f.close()},error:()=>{WC.dec=null}});
-  WC.dec.configure({codec:`avc1.${hex(sps[1])}${hex(sps[2])}${hex(sps[3])}`,optimizeForLatency:true});
+  WC.csd=d.subarray(5).slice();WC.key=false;WC.skips=0;
+  WC.dec=new VideoDecoder({output:f=>{const t0=WC.arr.get(f.timestamp);if(t0){lat(performance.now()-t0);WC.arr.delete(f.timestamp)}if(cv.width!=f.displayWidth||cv.height!=f.displayHeight){cv.width=f.displayWidth;cv.height=f.displayHeight}cx.drawImage(f,0,0);f.close()},
+   error:()=>resetDecoder('WebCodecs 解码出错（花屏）')});
+  try{WC.dec.configure({codec:`avc1.${hex(sps[1])}${hex(sps[2])}${hex(sps[3])}`,optimizeForLatency:true})}
+  catch(e){resetDecoder('WebCodecs 配置失败')}
   return;
  }
  if(!window.MediaSource)return;
  const mime=`video/mp4; codecs="avc1.${hex(sps[1])}${hex(sps[2])}${hex(sps[3])}"`;
  if(!MediaSource.isTypeSupported(mime)){snack('浏览器不支持 H.264 播放，请换 Chrome/Edge 试试');return}
- Object.assign(P,{queue:[initSeg(sps,pps,w,h)],ready:false,key:false,seq:1,dts:0,w,h,arr:{}});
+ Object.assign(P,{queue:[initSeg(sps,pps,w,h)],ready:false,key:false,seq:1,dts:0,w,h,arr:{},sb:null});
  const ms=new MediaSource();P.ms=ms;
+ const oldSrc=vid.src;
  vid.src=URL.createObjectURL(ms);
+ if(oldSrc&&oldSrc.startsWith('blob:'))setTimeout(()=>URL.revokeObjectURL(oldSrc),1000);
  ms.addEventListener('sourceopen',()=>{
   if(P.ms!==ms)return;
-  URL.revokeObjectURL(vid.src);
   P.sb=ms.addSourceBuffer(mime);P.sb.mode='segments';
   P.sb.addEventListener('updateend',pumpSB);
+  P.sb.addEventListener('error',()=>{if(P.ms===ms)resetDecoder('MSE 缓冲出错（花屏）')});
   P.ready=true;pumpSB();
  },{once:true});
 }
+vid.addEventListener('error',()=>{if(showMode.m=='video')resetDecoder('视频播放出错（花屏）')});
 function onFrame(d){
+ lastFrameAt=Date.now();
  const key=d[1]==1;
  if(WC.dec){
-  if(!WC.key&&!key)return;
-  if(WC.dec.decodeQueueSize>8&&!key)return; // decoder behind: skip until it catches up
-  WC.key=true;
+  if(!WC.key&&!key){if(++WC.skips>60){WC.skips=0;requestKeyframe('等待关键帧')}return}
+  if(WC.dec.decodeQueueSize>8&&!key){if(++WC.skips>90){WC.skips=0;requestKeyframe('解码跟不上')}return}
+  WC.key=true;WC.skips=0;
   const data=key?cat([WC.csd,d.subarray(2)]):d.subarray(2);
   const ts=(WC.ts+=16666);WC.arr.set(ts,performance.now());if(WC.arr.size>300)WC.arr.clear();
-  WC.dec.decode(new EncodedVideoChunk({type:key?'key':'delta',timestamp:ts,data}));
+  try{WC.dec.decode(new EncodedVideoChunk({type:key?'key':'delta',timestamp:ts,data}))}
+  catch(e){resetDecoder('WebCodecs 解码出错（花屏）');return}
   frames++;bytes+=d.length;showMode('canvas');return;
  }
+ if(window.VideoDecoder){if(key)requestKeyframe('等待 config 重建解码器');return} // 已重置，等 config 到达重建
  if(!P.ms||(!P.key&&!key))return;
  P.key=true;
  const parts=[];
  for(const n of nalus(d.subarray(2))){const t=n[0]&31;if(t==7||t==8||t==9)continue;parts.push(U(u32(n.length)),n)}
  if(!parts.length)return;
- // Each frame gets a short duration so playback waits at the live edge instead of building a buffer
  P.arr[P.dts]=performance.now();if(P.dts%600==0)for(const k in P.arr)if(k<P.dts-600)delete P.arr[k];
  P.queue.push(fragment(P.seq++,P.dts,P.dur,key,cat(parts)));P.dts+=P.dur;
  frames++;bytes+=d.length;pumpSB();
@@ -241,40 +449,120 @@ function onFrame(d){
 function pumpSB(){
  const sb=P.sb;if(!P.ready||!sb||sb.updating||!P.queue.length)return;
  try{
-  // Trim old data now and then to keep memory flat
   if(vid.buffered.length&&vid.currentTime-vid.buffered.start(0)>20&&P.queue.length<3){sb.remove(0,vid.currentTime-5);return}
   sb.appendBuffer(P.queue.shift());
- }catch(e){P.queue=[]}
+ }catch(e){resetDecoder('MSE 追加数据失败（花屏）')}
 }
-// Keep the playhead at the live edge: catch up by playing slightly faster; only seek when far
-// behind (a seek flushes the decoder, so it must stay rare)
+// Keep the playhead at the live edge; detect a genuinely stuck MSE pipeline
+let stuckAt=0,stuckTime=-1;
 setInterval(()=>{
- if(!vid.buffered.length)return;
- const lag=vid.buffered.end(vid.buffered.length-1)-vid.currentTime;
- if(lag>0.3){vid.currentTime=vid.buffered.end(vid.buffered.length-1);return}
+ if(!vid.buffered.length||showMode.m!='video')return;
+ const end=vid.buffered.end(vid.buffered.length-1),lag=end-vid.currentTime;
+ if(lag>0.3){vid.currentTime=end;return}
  const r=lag>0.02?2:1;if(vid.playbackRate!=r)vid.playbackRate=r;
  if(vid.paused)vid.play().catch(()=>{});
+ if(lag>0.15&&Math.abs(vid.currentTime-stuckTime)<0.01){
+  if(!stuckAt)stuckAt=Date.now();
+  else if(Date.now()-stuckAt>3000){stuckAt=0;resetDecoder('MSE 画面卡住')}
+ }else{stuckAt=0;stuckTime=vid.currentTime}
 },50);
 
 function showMode(m){
+ if(m)$('ph').style.display='none';
  if(showMode.m==m)return;showMode.m=m;
- vid.style.display=m=='video'?'block':'none';cv.style.display=m=='canvas'?'block':'none';img.style.display=m=='jpeg'?'block':'none';$('ph').style.display=m?'none':'flex';
+ vid.style.display=m=='video'?'block':'none';cv.style.display=m=='canvas'?'block':'none';img.style.display=m=='jpeg'?'block':'none';
+ if(!m)$('ph').style.display='flex';
 }
 function onJpeg(d){
+ lastFrameAt=Date.now();
  const u=URL.createObjectURL(new Blob([d.subarray(1)],{type:'image/jpeg'}));
  img.onload=()=>{if(lastJpg&&lastJpg!=u)URL.revokeObjectURL(lastJpg);lastJpg=u};img.src=u;
  frames++;bytes+=d.length;showMode('jpeg');
 }
+
+/* ================= 音频（类型 5：PCM16LE 16000Hz 单声道） ================= */
+let audioOn=false,audioPending=false,actx=null,again=null,audioNext=0,audioGraceUntil=0;
+function ensureAudioCtx(){
+ if(!actx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;
+  actx=new AC();again=actx.createGain();again.connect(actx.destination);applyGain()}
+ if(actx.state=='suspended')actx.resume().catch(()=>{});
+ return true;
+}
+function applyGain(){if(again)again.gain.value=$('audio-mute').checked?0:(+$('audio-gain').value||0)/100}
+$('audio-gain').addEventListener('input',applyGain);
+$('audio-mute').addEventListener('change',applyGain);
+function setAudioUI(on,note){
+ audioOn=on;
+ $('btn-audio-toggle').textContent='音频：'+(on?'开':'关');
+ $('btn-audio-toggle').setAttribute('aria-pressed',on);
+ $('field-audio').textContent=on?'开':'关';
+ $('audio-status').textContent=note||('音频：'+(on?'开，正在播放手机声音':'关'));
+}
+async function toggleAudio(){
+ if(audioPending)return;
+ const want=!audioOn;
+ if(want&&!ensureAudioCtx()){setAudioUI(false,'音频：此浏览器不支持 WebAudio，无法播放');return}
+ audioPending=true;
+ const ack=await sendCmd('audio',{on:want});
+ audioPending=false;
+ if(ack.ok){audioNext=0;audioGraceUntil=Date.now()+6000;setAudioUI(want)}
+ else setAudioUI(audioOn,'音频：操作失败，'+(ack.m||'手机未回应')+'（开关已回滚）');
+}
+$('btn-audio-toggle').addEventListener('click',toggleAudio);
+function onAudioPcm(d){
+ if(!audioOn||!actx)return;
+ const raw=d.slice(1); // 拷贝使 byteOffset 对齐
+ const pcm=new Int16Array(raw.buffer,0,Math.floor(raw.length/2));
+ if(!pcm.length)return;
+ const buf=actx.createBuffer(1,pcm.length,16000),ch=buf.getChannelData(0);
+ for(let i=0;i<pcm.length;i++)ch[i]=pcm[i]/32768;
+ const src=actx.createBufferSource();src.buffer=buf;src.connect(again);
+ const now=actx.currentTime;
+ if(audioNext<now+0.03||audioNext>now+2)audioNext=now+0.05; // 落后/积压太多就重新对齐，避免延迟越积越大
+ src.start(audioNext);audioNext+=buf.duration;
+}
+
+/* ================= 截图（二进制类型 2，ack 在其后到达） ================= */
+let lastShot=null; // {dataURL, at}
+function onShotBinary(d){
+ const blob=new Blob([d.subarray(1)],{type:'image/jpeg'});
+ const r=new FileReader();
+ r.onload=()=>{
+  lastShot={dataURL:r.result,at:Date.now()};
+  const p=$('screenshot-preview');p.src=r.result;p.style.display='block';
+  $('btn-screenshot-download').disabled=false;
+  $('shot-panel').open=true;
+  $('shot-status').textContent='截图：已收到 '+new Date().toLocaleTimeString()+'，可下载';
+ };
+ r.readAsDataURL(blob);
+}
+function downloadURL(url,name){const l=document.createElement('a');l.href=url;l.download=name;l.click()}
+$('btn-screenshot-download').addEventListener('click',()=>{
+ if(lastShot)downloadURL(lastShot.dataURL,'screenshot_'+new Date().toISOString().replace(/[:.]/g,'-')+'.jpg');
+});
+async function doScreenshot(){
+ const t0=Date.now();
+ const ack=await sendCmd('shot');
+ if(lastShot&&lastShot.at>=t0-100)return lastShot.dataURL;
+ if(!ack.ok)throw new Error(ack.m||'截图失败');
+ if(lastShot)return lastShot.dataURL;
+ throw new Error('截图成功但未收到图片数据');
+}
+$('btn-screenshot').addEventListener('click',async()=>{
+ try{await doScreenshot();snack('截图已收到，见「截图预览」')}
+ catch(e){setError(e.message);snack(e.message)}
+});
 
 /* ================= Connection ================= */
 // PIN is kept only in sessionStorage (gone when the tab closes), never in
 // localStorage and never in the WebSocket URL: it is sent as the first
 // message after connecting ("auth:<pin>") and the server replies t=auth.
 try{localStorage.removeItem('pin')}catch(e){}
-let authed=false,authFailed=false;
+let authed=false,authFailed=false,diagWaiters=[];
 function login(){const p=$('pin').value.trim();if(!p)return;
  try{sessionStorage.pin=p}catch(e){}
  retry=0;authFailed=false;$('lerr').textContent='';connect()}
+$('btn-connect').addEventListener('click',login);
 $('pin').addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Enter')login()});
 $('btn-pin-toggle').addEventListener('click',()=>{const i=$('pin');
  i.type=i.type=='password'?'text':'password';
@@ -290,7 +578,9 @@ function connect(){
  ws.binaryType='arraybuffer';
  ws.onopen=()=>{if(gen!=connGen)return;lastMsg=Date.now();send('auth:'+pin)};
  ws.onclose=()=>{if(gen!=connGen)return;const wasAuthed=authed;authed=false;setSt(0);clearInterval(timer);
-  if(authFailed){setStatus('未连接');$('login').style.display='flex';return} // wrong PIN: wait for the user, do not hammer
+  failAllPending('连接已断开，指令未完成');
+  if(audioOn)setAudioUI(false,'音频：连接断开，已关闭');
+  if(authFailed){setStatus('未连接');$('login').style.display='flex';return}
   const delay=Math.min(10000,600*Math.pow(2,Math.min(retry,4)));retry++;
   $('phTxt').textContent=`连接已断开，${Math.round(delay/100)/10} 秒后自动重连…`;
   if(!wasAuthed&&retry>=3){$('login').style.display='flex';
@@ -301,12 +591,13 @@ function connect(){
   if(typeof e.data!='string'){
    if(!authed)return;
    const d=new Uint8Array(e.data);
-   if(d[0]==4)onFrame(d);else if(d[0]==3)onConfig(d);else if(d[0]==1)onJpeg(d);else if(d[0]==2)download(new Blob([d.subarray(1)],{type:'image/jpeg'}),'jpg');
+   if(d[0]==4)onFrame(d);else if(d[0]==3)onConfig(d);else if(d[0]==1)onJpeg(d);
+   else if(d[0]==2)onShotBinary(d);else if(d[0]==5)onAudioPcm(d);
    return}
-  const m=JSON.parse(e.data);
+  let m;try{m=JSON.parse(e.data)}catch(err){return}
   if(m.t=='auth'){
    if(m.ok){authed=true;authFailed=false;retry=0;
-    $('login').style.display='none';$('lerr').textContent='';setSt(1);sent='';send('g');stream();
+    $('login').style.display='none';$('lerr').textContent='';setSt(1);sent='';send('g');stream();requestKeyframe('重连');
     clearInterval(timer);timer=setInterval(()=>{
      if(gen!=connGen)return;
      if(Date.now()-lastMsg>15000){snack('连接无响应，正在重连…');try{ws.close()}catch(e){}return}
@@ -314,162 +605,526 @@ function connect(){
    else{authFailed=true;$('login').style.display='flex';
     $('lerr').textContent=m.m||'PIN 不正确';
     if(m.retry>0){let left=m.retry;const btn=$('btn-connect');btn.disabled=true;
+     $('lerr').textContent=`尝试次数过多，已锁定，请 ${left} 秒后再试`;
      const tick=setInterval(()=>{left--;
       if(left<=0){clearInterval(tick);btn.disabled=false;$('lerr').textContent='可以重新输入 PIN 了'}
       else $('lerr').textContent=`尝试次数过多，已锁定，请 ${left} 秒后再试`},1000)}
     try{ws.close()}catch(e){}}
   }
   else if(!authed)return;
+  else if(m.t=='ack')onAck(m);
   else if(m.t=='info')showInfo(m);
-  else if(m.t=='diag')$('diag-log').textContent=m.m;
-  else if(m.t=='err'){$('last-error').textContent='最近错误：'+m.m;snack(m.m)}
+  else if(m.t=='diag'){$('diag-log').textContent=m.m;
+   const w=diagWaiters;diagWaiters=[];w.forEach(fn=>fn(m.m))}
+  else if(m.t=='err'){setError(m.m);snack(m.m)}
   else if(m.t=='ok')snack(m.m)};
 }
 function setStatus(s){$('stt').textContent=s;document.title=s+' · vitRemote';
  $('dot').style.background=s=='已连接'?'var(--ok)':'var(--error)';
- scr.setAttribute('aria-label','手机画面，'+s+'。用方向键移动光标，Enter 点击，Esc 返回')}
-function setSt(on){if(on){setStatus('已连接');$('phTxt').textContent='正在启动画面…'}else{setStatus('已断开重连中');showMode('')}}
+ scr.setAttribute('aria-label','手机画面，'+s+'。直接敲键盘发送到手机，Esc 返回，Alt 加方向键移动光标');
+ updateMainStatus()}
+function setSt(on){
+ if(on){setStatus('已连接');$('phTxt').textContent='正在启动画面…'}
+ else{setStatus('已断开重连中');$('ph').style.display='flex'} // 保留最后一帧，提示叠在画面上
+}
 
 /* ================= Quality ================= */
 const Q={low:[480,1000,60],med:[720,2500,60],high:[1080,5000,60]};
 function stream(){
  let p;
  if(document.hidden)p=[0,0,0];
- else if(q=='auto')p=[480,1500,60]; // latency first: smallest frames encode/decode fastest
+ else if(q=='auto')p=[480,1500,60];
  else p=Q[q];
- const s='V:'+p.join(',');if(s!=sent){sent=s;send(s)}
+ const s='V:'+p.join(',');if(s!=sent){sent=s;send(s);if(authed&&!document.hidden)requestKeyframe('切画质')}
 }
 function setQ(v){q=v;localStorage.q=v;document.querySelectorAll('#seg button').forEach(b=>{b.classList.toggle('on',b.dataset.q==q);b.setAttribute('aria-pressed',b.dataset.q==q)});stream()}
 document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>setQ(b.dataset.q));setQ(q);
 addEventListener('resize',()=>{clearTimeout(stream._t);stream._t=setTimeout(stream,300)});
-document.addEventListener('visibilitychange',stream);
-setInterval(()=>{if(showMode.m)$('stat').textContent=frames?`${frames} fps · ${(bytes/1024).toFixed(0)} KB/s`+(latN?` · ${Math.round(latSum/latN)} ms`:'') :'已连接 · 静止画面';frames=0;bytes=0;latSum=latN=0},1000);
+document.addEventListener('visibilitychange',()=>{stream();if(!document.hidden)requestKeyframe('回到前台')});
+setInterval(()=>{
+ lastFps=frames;lastKbps=Math.round(bytes/1024);lastLatency=latN?Math.round(latSum/latN):null;
+ if(showMode.m)$('stat').textContent=frames?`${frames} fps · ${lastKbps} KB/s`+(lastLatency!=null?` · ${lastLatency} ms`:''):'已连接 · 静止画面';
+ $('field-fps').textContent=(frames?frames+' fps':'静止')+(lastLatency!=null?' · '+lastLatency+' ms':'');
+ frames=0;bytes=0;latSum=latN=0;
+},1000);
 
-/* ================= Touch ================= */
+/* ================= 面板抽屉（窄窗口） ================= */
+let panelOpen=innerWidth>900,wasWide=innerWidth>900;
+function applyPanel(){$('panel').style.visibility='';document.body.classList.toggle('panel-open',panelOpen);
+ $('btn-panel-toggle').setAttribute('aria-expanded',panelOpen)}
+$('btn-panel-toggle').addEventListener('click',()=>{panelOpen=!panelOpen;applyPanel()});
+addEventListener('resize',()=>{const wide=innerWidth>900;
+ if(wide!=wasWide){wasWide=wide;panelOpen=wide;applyPanel()}});
+applyPanel();
+
+/* ================= Touch / 拖拽 / 滚轮 ================= */
 const cur=()=>showMode.m=='jpeg'?img:showMode.m=='canvas'?cv:vid;
 function pos(e){
  const el=cur(),nw=el.videoWidth||el.naturalWidth||el.width||1,nh=el.videoHeight||el.naturalHeight||el.height||1,r=scr.getBoundingClientRect(),
   s=Math.min(r.width/nw,r.height/nh),w=nw*s,h=nh*s,l=r.left+(r.width-w)/2,t=r.top+(r.height-h)/2;
  return[Math.round(Math.min(1,Math.max(0,(e.clientX-l)/w))*1e4),Math.round(Math.min(1,Math.max(0,(e.clientY-t)/h))*1e4),e.clientX,e.clientY]}
-let down=null,mv=null,raf=0,wheelT=0;
-scr.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();scr.setPointerCapture(e.pointerId);const p=pos(e);down=[...p,performance.now()];
- if(info.touch)send(`d:${p[0]},${p[1]}`)});
-scr.addEventListener('pointermove',e=>{if(!down||!info.touch)return;mv=pos(e);
- send(`m:${mv[0]},${mv[1]}`)});
-scr.addEventListener('pointerup',e=>{if(!down)return;const p=pos(e);
- if(info.touch)send(`u:${p[0]},${p[1]}`);
- else{const dt=Math.round(performance.now()-down[4]),moved=Math.hypot(p[2]-down[2],p[3]-down[3])>8;
-  if(!moved)send(dt>450?`l:${down[0]},${down[1]}`:`t:${down[0]},${down[1]}`);
-  else send(`s:${down[0]},${down[1]},${p[0]},${p[1]},${Math.min(2000,Math.max(80,dt))}`)}
- down=null;mv=null});
-scr.addEventListener('pointercancel',e=>{if(down&&info.touch){const p=pos(e);send(`u:${p[0]},${p[1]}`)}down=null});
-scr.addEventListener('wheel',e=>{e.preventDefault();const n=performance.now();if(n-wheelT<250)return;wheelT=n;const p=pos(e),d=e.deltaY>0?-2000:2000;
- send(`s:${p[0]},${p[1]},${p[0]},${Math.min(9500,Math.max(500,p[1]+d))},200`)},{passive:false});
-scr.addEventListener('contextmenu',e=>{e.preventDefault();a('back')});
+let down=null,mv=null,moveRaf=0;
+scr.addEventListener('pointerdown',e=>{
+ if(e.button||e.target.closest('button'))return;
+ e.preventDefault();scr.focus();scr.setPointerCapture(e.pointerId);
+ const p=pos(e);down=[...p,performance.now()];setCursor(p[0]/100,p[1]/100);
+ if(info.touch)send(`d:${p[0]},${p[1]}`); // 有实时触摸通道时立即按下，手机自行判点击/长按/拖拽
+});
+scr.addEventListener('pointermove',e=>{
+ if(!down||!info.touch)return;
+ mv=pos(e);
+ if(moveRaf)return; // rAF 合并 move，一帧最多发一次
+ moveRaf=requestAnimationFrame(()=>{moveRaf=0;if(down&&mv)send(`m:${mv[0]},${mv[1]}`)});
+});
+function endPointer(e,cancelled){
+ if(!down)return;
+ const p=pos(e),dt=Math.round(performance.now()-down[4]),
+  movedPx=Math.hypot(p[2]-down[2],p[3]-down[3]);
+ if(info.touch){
+  if(moveRaf){cancelAnimationFrame(moveRaf);moveRaf=0}
+  send(`u:${p[0]},${p[1]}`);
+  const kind=cancelled?'触摸取消':movedPx>8?'拖拽':dt>450?'长按':'点击';
+  $('last-ack').textContent=`最近指令结果：${kind} 已发送（实时触摸，${dt} ms）`;
+ }else if(!cancelled){
+  // 无实时触摸：位移阈值内算点击，短按 tap、长按 long，超出算拖拽
+  if(movedPx<=8){
+   if(dt>450)sendCmd('long',{x:down[0],y:down[1],ms:dt});
+   else sendCmd('tap',{x:down[0],y:down[1]});
+  }else sendCmd('drag',{x1:down[0],y1:down[1],x2:p[0],y2:p[1],ms:Math.min(3000,Math.max(80,dt))});
+ }
+ down=null;mv=null;
+}
+scr.addEventListener('pointerup',e=>endPointer(e,false));
+scr.addEventListener('pointercancel',e=>endPointer(e,true));
+let wheelAccX=0,wheelAccY=0,wheelTimer=0,wheelPos=null;
+function flushWheel(){
+ wheelTimer=0;
+ const ax=wheelAccX,ay=wheelAccY;wheelAccX=wheelAccY=0;
+ if(!wheelPos||(Math.abs(ax)<10&&Math.abs(ay)<10))return;
+ const r=scr.getBoundingClientRect();
+ const dxPct=Math.min(60,Math.max(-60,ax/Math.max(1,r.width)*100));
+ const dyPct=Math.min(60,Math.max(-60,ay/Math.max(1,r.height)*100));
+ const x1=clampPct(wheelPos[0]/100),y1=clampPct(wheelPos[1]/100);
+ // 滚轮向下 = 内容上滚 = 手指上滑；deltaX 向右 = 手指左滑
+ sendCmd('swipe',{x1:pct(x1),y1:pct(y1),x2:pct(x1-dxPct),y2:pct(y1-dyPct),ms:220});
+}
+scr.addEventListener('wheel',e=>{
+ e.preventDefault();
+ const unit=e.deltaMode==1?16:e.deltaMode==2?400:1;
+ if(e.shiftKey&&!e.deltaX)wheelAccX+=e.deltaY*unit;else{wheelAccX+=e.deltaX*unit;wheelAccY+=e.deltaY*unit}
+ wheelPos=pos(e);
+ if(Math.abs(wheelAccX)>320||Math.abs(wheelAccY)>320){clearTimeout(wheelTimer);flushWheel()}
+ else{clearTimeout(wheelTimer);wheelTimer=setTimeout(flushWheel,90)} // 节流合并
+},{passive:false});
+scr.addEventListener('contextmenu',e=>{e.preventDefault();sendCmd('global',{name:'back'})});
 
-/* ================= Keys ================= */
+/* ================= 系统键 / 电源 / 音量 ================= */
+$('btn-back').addEventListener('click',()=>sendCmd('global',{name:'back'}));
+$('btn-home').addEventListener('click',()=>sendCmd('global',{name:'home'}));
+$('btn-recents').addEventListener('click',()=>sendCmd('global',{name:'recents'}));
+$('btn-wake').addEventListener('click',()=>sendCmd('wake'));
+$('btn-wake-overlay').addEventListener('pointerdown',e=>e.stopPropagation());
+$('btn-wake-overlay').addEventListener('click',e=>{e.stopPropagation();sendCmd('wake')});
+$('btn-keyframe').addEventListener('click',async()=>{requestKeyframe('手动');const ack=await sendCmd('keyframe');if(ack.ok)snack('已请求关键帧')});
+$('btn-info-refresh').addEventListener('click',async()=>{
+ const ack=await sendCmd('info');
+ if(ack.ok&&ack.data&&(ack.data.model||ack.data.w))showInfo(Object.assign({},info,ack.data));
+ else send('i');
+});
 (()=>{const b=$('pw');let t0=null,rq,fired;
- const loop=()=>{const p=Math.min(1,(performance.now()-t0)/600);b.style.setProperty('--p',p*100+'%');if(p>=1&&!fired){fired=true;a('power')}if(!fired)rq=requestAnimationFrame(loop)};
+ const loop=()=>{const p=Math.min(1,(performance.now()-t0)/600);b.style.setProperty('--p',p*100+'%');
+  if(p>=1&&!fired){fired=true;sendCmd('global',{name:'power'})} // 长按：电源菜单
+  if(!fired)rq=requestAnimationFrame(loop)};
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);t0=performance.now();fired=false;b.classList.add('held');loop()};
  const reset=()=>{cancelAnimationFrame(rq);b.classList.remove('held');b.style.setProperty('--p','0%');t0=null};
- b.onpointerup=()=>{if(t0==null)return;if(!fired)send('P');reset()};b.onpointercancel=reset;
+ b.onpointerup=()=>{if(t0==null)return;
+  if(!fired){if(info.screenOn===false)sendCmd('wake');else sendCmd('power')} // 点按：熄屏/唤醒
+  reset()};
+ b.onpointercancel=reset;
 })();
-for(const[id,cmd]of[['vu','v:up'],['vd','v:down']]){const b=$(id);let t;
- b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);send(cmd);t=setTimeout(function r(){send(cmd);t=setTimeout(r,150)},450)};
+for(const[id,name]of[['vu','up'],['vd','down']]){const b=$(id);let t;
+ b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);sendCmd('volume',{name});
+  t=setTimeout(function r(){sendCmd('volume',{name});t=setTimeout(r,180)},450)};
  b.onpointerup=b.onpointercancel=()=>clearTimeout(t)}
+// 按钮点完失焦，避免之后空格/回车重复触发按钮而不是发到手机
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');
+ if(b&&!$('login').contains(b)&&b.id!='btn-pin-toggle')b.blur();
+});
+
+/* ================= 文本 / 键盘 / IME ================= */
+async function sendText(s){
+ if(!s)return failAck(++cmdSeq,'text','文本为空，未发送');
+ // 长文本分片顺序发送，避免单帧过大；不在代理对中间切断
+ let ack=null;
+ for(let i=0;i<s.length;){
+  let end=Math.min(s.length,i+1500);
+  if(end<s.length){const c=s.charCodeAt(end-1);if(c>=0xd800&&c<=0xdbff)end--}
+  ack=await sendCmd('text',{s:s.slice(i,end)});
+  if(!ack.ok)break;
+  i=end;
+ }
+ flash();return ack;
+}
+let backspaceN=0,backspaceTimer=0;
+function queueBackspace(){
+ backspaceN++; // 长按连删合并，50ms 内攒成一次 backspace{n}
+ clearTimeout(backspaceTimer);
+ backspaceTimer=setTimeout(()=>{const n=backspaceN;backspaceN=0;if(n)sendCmd('backspace',{n})},50);
+}
 const ime=$('ime');let composing=false;
 $('kb').addEventListener('click',()=>ime.focus());
 ime.addEventListener('compositionstart',()=>composing=true);
-ime.addEventListener('compositionend',e=>{composing=false;if(e.data){send('x:'+e.data);flash()}ime.value=''});
+ime.addEventListener('compositionend',e=>{composing=false;if(e.data)sendText(e.data);ime.value=''});
 ime.addEventListener('input',e=>{if(composing||e.isComposing)return;
- if(e.data){send('x:'+e.data);flash()}ime.value=''});
+ if(e.data)sendText(e.data);ime.value=''});
+const KEYMAP={Tab:'tab',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',
+ Home:'home-key',End:'end',PageUp:'pageup',PageDown:'pagedown',Delete:'delete',' ':'space'};
 document.addEventListener('keydown',e=>{
- if($('login').style.display!='none'||e.ctrlKey||e.metaKey||e.altKey)return;
- if(e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&e.target.id!='ime')return;
+ if($('login').style.display!='none')return;
+ const t=e.target;
+ if(t&&t.id!='ime'&&(/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable))return; // 输入框聚焦不拦截
+ if(t&&t.closest&&t.closest('summary,a')&&(e.key=='Enter'||e.key==' '))return; // 折叠标题/链接保留回车空格
  if(e.isComposing||composing||e.keyCode==229)return; // IME 组合中，等 compositionend 整段发送
- let m=null;
- if(e.key=='Escape')m='a:back';else if(e.key=='Backspace')m='b';else if(e.key=='Enter')m='e';
- else if(e.key.length==1&&e.target!=ime)m='x:'+e.key; // ime 输入框里走 input 事件，避免重复
- if(m){e.preventDefault();send(m);flash()}});
-document.addEventListener('paste',e=>{const t=e.clipboardData.getData('text');if(t){e.preventDefault();send('x:'+t);flash();ime.value=''}});
+ if(e.altKey){
+  const step=e.shiftKey?10:2;let used=true;
+  if(e.key=='ArrowLeft')setCursor(cursorX-step,cursorY);
+  else if(e.key=='ArrowRight')setCursor(cursorX+step,cursorY);
+  else if(e.key=='ArrowUp')setCursor(cursorX,cursorY-step);
+  else if(e.key=='ArrowDown')setCursor(cursorX,cursorY+step);
+  else used=false;
+  if(used)e.preventDefault();
+  return;
+ }
+ if(e.ctrlKey||e.metaKey){
+  const k=(e.key||'').toLowerCase();
+  if(!['a','c','v','x','z'].includes(k))return;
+  if(k=='c'&&String(getSelection()||'').length)return; // 网页有选中文字时保留复制
+  e.preventDefault();
+  if(k=='v'){
+   // Ctrl+V：先读浏览器剪贴板再以文本发送，读不到则发组合键
+   if(navigator.clipboard&&navigator.clipboard.readText){
+    navigator.clipboard.readText().then(txt=>{
+     if(txt)sendText(txt);else sendCmd('combo',{keys:['ctrl','v']});
+    }).catch(()=>sendCmd('combo',{keys:['ctrl','v']}));
+   }else sendCmd('combo',{keys:['ctrl','v']});
+  }else sendCmd('combo',{keys:['ctrl',k]});
+  return;
+ }
+ if(e.key=='Escape'){e.preventDefault();sendCmd('global',{name:'back'})}
+ else if(e.key=='Backspace'){e.preventDefault();queueBackspace()}
+ else if(e.key=='Enter'){e.preventDefault();sendCmd('enter')}
+ else if(KEYMAP[e.key]){e.preventDefault();sendCmd('key',{name:KEYMAP[e.key]})}
+ else if(e.key.length==1&&t!=ime){e.preventDefault();sendText(e.key)} // 字母数字标点含 Shift 符号；ime 里走 input 事件避免重复
+});
+document.addEventListener('paste',e=>{
+ const t=e.target;
+ if(t&&(/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable)&&t.id!='ime')return; // 粘贴进文本框不拦截
+ const txt=e.clipboardData&&e.clipboardData.getData('text');
+ if(txt){e.preventDefault();sendText(txt);ime.value=''}
+});
 const flash=()=>{const k=$('kb');k.classList.add('on');clearTimeout(k._t);k._t=setTimeout(()=>k.classList.remove('on'),300)};
 
-function download(blob,ext){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download='screenshot_'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+ext;l.click();setTimeout(()=>URL.revokeObjectURL(u),5000);snack('截图已保存')}
-function shot(){
- if(info.sdk>=30)return send('c'); // full resolution from the phone
- const el=cur(),w=el.videoWidth||el.naturalWidth||el.width,h=el.videoHeight||el.naturalHeight||el.height;if(!w)return;
- const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(el,0,0);c.toBlob(b=>download(b,'png'),'image/png');
-}
-
-/* ================= Info ================= */
+/* ================= Info / 状态显示 ================= */
 const fb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':(n/1e6).toFixed(0)+' MB';
 const ft=s=>{const d=s/86400|0,h=s%86400/3600|0,m=s%3600/60|0;return(d?d+'天 ':'')+h+'小时 '+m+'分'};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const yn=v=>v==null?'未知':v?'是':'否';
 function showInfo(d){
  const prev=info;info=d;
  if(d.w&&d.h)scr.style.aspectRatio=`${d.w}/${d.h}`;
  if(prev.video!=null&&prev.video!=d.video){sent='';showMode('')}
- const ru=d.ramTotal-d.ramAvail,du=d.diskTotal-d.diskFree;
- const it=(label,val,p)=>`<div class="li"><div><small>${label}</small><b title="${esc(val)}">${esc(val)}</b>${p!=null?`<div class="prog"><i style="width:${Math.round(p)}%"></i></div>`:''}</div></div>`;
+ const ru=(d.ramTotal||0)-(d.ramAvail||0),du=(d.diskTotal||0)-(d.diskFree||0);
+ const it=(label,val,p)=>`<div class="li"><div><small>${label}</small><b title="${esc(val)}">${esc(val)}</b>${p!=null&&isFinite(p)?`<div class="prog"><i style="width:${Math.round(p)}%"></i></div>`:''}</div></div>`;
  $('info').innerHTML=[
-  it('设备',d.model),
-  it('安卓版本',`${d.android} · API ${d.sdk}`),
+  it('设备',d.model||'未知'),
+  it('安卓版本',`${d.android||''} · API ${d.sdk||''}`),
   it('电池',`${d.battery}%${d.charging?' · 充电中':''} · ${d.batTemp}°C`,d.battery),
-  it('内存',`${fb(ru)} / ${fb(d.ramTotal)}`,ru/d.ramTotal*100),
-  it('存储',`${fb(du)} / ${fb(d.diskTotal)}`,du/d.diskTotal*100),
-  it('音量',`${d.vol}/${d.volMax}`,d.vol/d.volMax*100),
-  it('IP 地址',d.ip),
-  it('运行时间',ft(d.uptime)),
-  it('画面',d.capture+(d.video?` · 编码 ${d.encMs} ms`:'')),
+  it('内存',`${fb(ru)} / ${fb(d.ramTotal||0)}`,d.ramTotal?ru/d.ramTotal*100:null),
+  it('存储',`${fb(du)} / ${fb(d.diskTotal||0)}`,d.diskTotal?du/d.diskTotal*100:null),
+  it('音量',`${d.vol}/${d.volMax}`,d.volMax?d.vol/d.volMax*100:null),
+  it('IP 地址',d.ip||'未知'),
+  it('运行时间',ft(d.uptime||0)),
+  it('画面',(d.capture||'')+(d.video?` · 编码 ${d.encMs} ms`:'')),
   it('屏幕尺寸',`${d.w}×${d.h}`),
   it('连接数',String(d.clients)),
   it('编码延迟',d.video?d.encMs+' ms':'—'),
+  it('版本',d.ver||'未知'),
+  it('无操作自动断开',(d.idleMin!=null?d.idleMin+' 分钟':'未知')+(d.autoOffMin!=null?' · 自动熄屏 '+d.autoOffMin+' 分钟':'')),
+  it('连接时唤醒 / 保持亮屏',yn(d.wakeOnConnect)+' / '+yn(d.keepScreenOn)),
  ].join('');
- $('device-info-text').textContent=`设备状态：${d.model}，安卓 ${d.android}（API ${d.sdk}），电量 ${d.battery}%${d.charging?' 充电中':''}，屏幕 ${d.w}×${d.h}，捕获模式 ${d.capture}，连接数 ${d.clients}，编码延迟 ${d.video?d.encMs+' ms':'—'}，IP ${d.ip}`;
+ const screenTxt=d.screenOn==null?'未知':d.screenOn?'开':'关（已熄屏）';
+ const lockTxt=d.locked==null?'未知':d.locked?'已锁屏':'未锁屏';
+ const rootTxt=d.rootOn?'Root 通道开':d.rootAvail?'Root 可用（未开启）':'无 Root';
+ $('field-screen').textContent=screenTxt;
+ $('field-lock').textContent=lockTxt;
+ $('field-foreground').textContent=d.foreground||'未知';
+ $('field-foreground').title=d.foreground||'';
+ $('field-orientation').textContent=d.orientation||'未知';
+ $('field-root').textContent=rootTxt;
+ $('field-capture').textContent=d.capture||'未知';
+ $('field-version').textContent=d.ver||'未知';
+ $('field-strong-pin').textContent=yn(d.strongPin);
+ if(!audioPending&&Date.now()>audioGraceUntil&&d.audioOn!=null&&!!d.audioOn!=audioOn)setAudioUI(!!d.audioOn);
+ $('screen-off').style.display=d.screenOn===false?'flex':'none';
+ const uh=$('update-hint');
+ if(d.updateAvailable){
+  const v=d.latestVersion?(/^v/i.test(d.latestVersion)?d.latestVersion:'v'+d.latestVersion):'';
+  uh.textContent=v?`有新版 ${v} 可用，请在手机 App 里检查更新`:'有新版可用，请在手机 App 里检查更新';
+  uh.style.display='block';
+ }else{uh.textContent='';uh.style.display='none'}
+ $('device-info-text').textContent=
+  `设备状态：${d.model||'未知'}，安卓 ${d.android||''}（API ${d.sdk||''}），版本 ${d.ver||'未知'}，`+
+  `电量 ${d.battery}%${d.charging?' 充电中':''}，屏幕 ${d.w}×${d.h}，屏幕${screenTxt}，${lockTxt}，`+
+  `前台应用 ${d.foreground||'未知'}，方向 ${d.orientation||'未知'}，${rootTxt}，捕获模式 ${d.capture||'未知'}，`+
+  `连接数 ${d.clients}，编码延迟 ${d.video?d.encMs+' ms':'—'}，IP ${d.ip||'未知'}，增强 PIN ${yn(d.strongPin)}，`+
+  `音频 ${d.audioOn?'开':'关'}${d.updateAvailable?'，有新版 '+(d.latestVersion||'')+' 可用，请在手机 App 里检查更新':''}`;
  stream();
 }
 if(!window.VideoDecoder&&location.protocol=='http:'){const f=$('fast');f.href='https://'+location.hostname+':'+((+location.port||80)+1)+'/';f.style.display='flex';f.title='接受一次证书警告即可启用 WebCodecs，延迟最低'}
 
-/* ================= 智能体控制（语义 DOM + JS API，复用现有协议） ================= */
+/* ================= 界面文字面板 ================= */
+let uiBusy=false;
+function nodeLabel(n){
+ const main=n.text||n.desc||'(无文字)';
+ const cls=(n.cls||'').split('.').pop();
+ const flags=[n.click?'可点击':'',n.edit?'可编辑':'',n.scroll?'可滚动':'',n.focus?'已聚焦':'',n.enabled===false?'已禁用':''].filter(Boolean).join(' ');
+ return{main,sub:`${cls} · 中心 ${Math.round(n.cx)}%,${Math.round(n.cy)}% · ${Math.round(n.w)}×${Math.round(n.h)}%${flags?' · '+flags:''}`};
+}
+function renderNodes(nodes){
+ const list=$('ui-list');list.innerHTML='';
+ if(!nodes||!nodes.length){list.textContent='（没有节点，或未开启无障碍）';return}
+ for(const n of nodes){
+  const b=document.createElement('button');
+  b.type='button';b.setAttribute('aria-label','点击节点 '+(n.text||n.desc||n.cls||''));
+  const{main,sub}=nodeLabel(n);
+  b.textContent=main;
+  const s=document.createElement('small');s.textContent=sub;b.appendChild(s);
+  b.addEventListener('click',()=>{setCursor(n.cx,n.cy);sendCmd('tap',{x:pct(n.cx),y:pct(n.cy)})});
+  list.appendChild(b);
+ }
+}
+function showUiResult(title,ack){
+ let txt=title+'：'+(ack.ok?'成功':'失败')+(ack.m?'，'+ack.m:'');
+ const d=ack.data||{};
+ if(d.pkg||d.title)txt+=`\n前台：${d.pkg||''} ${d.title||''}，节点 ${d.nodes?d.nodes.length:0} 个`;
+ if(d.matches)txt+='\n匹配 '+d.matches.length+' 个：'+d.matches.map(n=>`「${n.text||n.desc||''}」@${Math.round(n.cx)}%,${Math.round(n.cy)}%`).join('；');
+ if(d.found!=null)txt+='\n'+(d.found?`已找到${d.node?`「${d.node.text||d.node.desc||''}」@${Math.round(d.node.cx)}%,${Math.round(d.node.cy)}%`:''}`:'未找到');
+ $('ui-result').textContent=txt;
+}
+async function refreshUi(){
+ if(uiBusy)return null;
+ uiBusy=true;
+ try{
+  const ack=await sendCmd('ui');
+  if(ack.ok&&ack.data)renderNodes(ack.data.nodes||[]);
+  showUiResult('刷新界面',ack);
+  return ack;
+ }finally{uiBusy=false}
+}
+$('btn-ui-refresh').addEventListener('click',refreshUi);
+setInterval(()=>{
+ if($('ui-auto').checked&&$('ui-panel').open&&panelOpen&&isConnected()&&!document.hidden)refreshUi();
+},2000);
+const uiText=()=>$('ui-text-input').value.trim();
+$('btn-find-text').addEventListener('click',async()=>{
+ const s=uiText();if(!s){snack('先输入要查找的文字');return}
+ const ack=await sendCmd('find',{s});
+ if(ack.ok&&ack.data&&ack.data.matches)renderNodes(ack.data.matches);
+ showUiResult('查找「'+s+'」',ack);
+});
+$('btn-tap-text').addEventListener('click',async()=>{
+ const s=uiText();if(!s){snack('先输入要点击的文字');return}
+ showUiResult('按文字点击「'+s+'」',await sendCmd('tapText',{s}));
+});
+$('btn-wait-text').addEventListener('click',async()=>{
+ const s=uiText();if(!s){snack('先输入要等待的文字');return}
+ showUiResult('等待「'+s+'」',await sendCmd('waitText',{s,timeoutMs:10000}));
+});
+$('btn-scroll-text').addEventListener('click',async()=>{
+ const s=uiText();if(!s){snack('先输入要滚动查找的文字');return}
+ const max=Math.min(50,Math.max(1,+$('ui-scroll-max').value||10));
+ showUiResult('滚动查找「'+s+'」',await sendCmd('scrollText',{s,max}));
+});
+
+/* ================= 剪贴板 / 上传 ================= */
+async function clipGet(){
+ const ack=await sendCmd('clipGet');
+ if(ack.ok){
+  const txt=(ack.data&&ack.data.text)||'';
+  $('agent-text').value=txt;
+  $('clip-status').textContent='剪贴板：已读取手机剪贴板（'+txt.length+' 字），已填到文本框，可复制';
+ }else $('clip-status').textContent='剪贴板：读取失败，'+(ack.m||'手机未回应');
+ return ack;
+}
+async function clipSet(s){
+ const ack=await sendCmd('clipSet',{s});
+ $('clip-status').textContent=ack.ok?'剪贴板：已写入手机剪贴板（'+s.length+' 字）':'剪贴板：写入失败，'+(ack.m||'手机未回应');
+ return ack;
+}
+$('btn-clip-get').addEventListener('click',clipGet);
+$('btn-clip-set').addEventListener('click',()=>clipSet($('agent-text').value));
+
+$('btn-upload').addEventListener('click',()=>{
+ const f=$('upload-file').files&&$('upload-file').files[0];
+ const st=$('upload-status'),bar=$('upload-progress');
+ $('btn-open-upload').style.display='none';
+ if(!f){st.textContent='上传：先选择文件';return}
+ if(f.size>200*1024*1024){st.textContent='上传：文件超过 200MB 上限，未上传';return}
+ if(info.strongPin===false){st.textContent='上传：仅增强 PIN 模式可上传，当前不是增强 PIN';return}
+ let pin='';try{pin=sessionStorage.pin||''}catch(e){}
+ if(!pin){st.textContent='上传：未登录，无法上传';return}
+ const xhr=new XMLHttpRequest();
+ xhr.open('POST','/upload');
+ xhr.setRequestHeader('X-Vit-Pin',pin);
+ xhr.setRequestHeader('X-File-Name',encodeURIComponent(f.name));
+ xhr.upload.onprogress=e=>{
+  if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);bar.value=p;
+   st.textContent=`上传：${f.name} ${p}%（${(e.loaded/1048576).toFixed(1)} / ${(e.total/1048576).toFixed(1)} MB）`}
+ };
+ xhr.onload=()=>{
+  let r=null;try{r=JSON.parse(xhr.responseText)}catch(e){}
+  if(r&&r.ok){
+   bar.value=100;
+   st.textContent=`上传：成功，${r.name||f.name}（${((r.size||f.size)/1048576).toFixed(1)} MB）${r.apk?'，是 APK，可在手机上打开安装':''}`;
+   if(r.apk)$('btn-open-upload').style.display='';
+  }else{
+   const m=(r&&r.m)||('服务器返回 '+xhr.status);
+   st.textContent='上传：失败，'+m;setError('上传失败：'+m);
+  }
+ };
+ xhr.onerror=()=>{st.textContent='上传：失败，网络错误';setError('上传失败：网络错误')};
+ bar.value=0;st.textContent='上传：'+f.name+' 0%';
+ xhr.send(f);
+});
+$('btn-open-upload').addEventListener('click',()=>sendCmd('openUpload'));
+
+/* ================= 诊断日志 ================= */
+async function refreshLog(){
+ const ack=await sendCmd('diag');
+ const log=ack.data&&(ack.data.log||ack.data.text);
+ if(log){$('diag-log').textContent=log;return ack}
+ if(ack.ok&&ack.m&&ack.m.length>30){$('diag-log').textContent=ack.m;return ack}
+ if(!isConnected())return ack;
+ // 兜底：旧协议 g，服务端回 t=diag
+ return new Promise(resolve=>{
+  const to=setTimeout(()=>resolve(ack),5000);
+  diagWaiters.push(txt=>{clearTimeout(to);
+   const ok={t:'ack',id:ack.id,ok:true,m:'日志已刷新',ch:ack.ch,data:{log:txt}};
+   showAck(ok,'diag');resolve(ok)});
+  send('g');
+ });
+}
+$('btn-diag').addEventListener('click',refreshLog);
+
+/* ================= 智能体面板按钮 ================= */
 let cursorX=50,cursorY=50;
-function setCursor(x,y){cursorX=Math.min(100,Math.max(0,x));cursorY=Math.min(100,Math.max(0,y));
+function setCursor(x,y){cursorX=clampPct(x);cursorY=clampPct(y);
  const c=$('cursor');c.style.left=cursorX+'%';c.style.top=cursorY+'%';
- $('cursor-pos').textContent=`光标坐标：X ${Math.round(cursorX)}%，Y ${Math.round(cursorY)}%（点画面后用方向键移动，Enter 点击）`;
+ $('cursor-pos').textContent=`光标坐标：X ${Math.round(cursorX)}%，Y ${Math.round(cursorY)}%（点画面定位，Alt+方向键移动）`;
  $('agent-x').value=Math.round(cursorX);$('agent-y').value=Math.round(cursorY)}
-const pct=v=>Math.round(Math.min(100,Math.max(0,+v||0))*100);
+$('agent-x').addEventListener('change',()=>setCursor(+$('agent-x').value,cursorY));
+$('agent-y').addEventListener('change',()=>setCursor(cursorX,+$('agent-y').value));
+$('btn-agent-tap').addEventListener('click',()=>vitRemote.tap(+$('agent-x').value,+$('agent-y').value));
+$('btn-agent-long').addEventListener('click',()=>vitRemote.longPress(+$('agent-x').value,+$('agent-y').value));
+$('btn-swipe-up').addEventListener('click',()=>vitRemote.swipe('up'));
+$('btn-swipe-down').addEventListener('click',()=>vitRemote.swipe('down'));
+$('btn-swipe-left').addEventListener('click',()=>vitRemote.swipe('left'));
+$('btn-swipe-right').addEventListener('click',()=>vitRemote.swipe('right'));
+const dragParams=()=>({x1:+$('drag-x1').value,y1:+$('drag-y1').value,x2:+$('drag-x2').value,y2:+$('drag-y2').value,ms:+$('drag-ms').value||400});
+$('btn-drag').addEventListener('click',()=>{const d=dragParams();vitRemote.drag(d.x1,d.y1,d.x2,d.y2,d.ms)});
+$('btn-swipe-coords').addEventListener('click',()=>{const d=dragParams();vitRemote.swipe(d.x1,d.y1,d.x2,d.y2,d.ms)});
+$('btn-pinch').addEventListener('click',()=>vitRemote.pinch(+$('pinch-x').value,+$('pinch-y').value,+$('pinch-scale').value||1.5,+$('pinch-ms').value||400));
+$('btn-agent-send').addEventListener('click',async()=>{
+ const v=$('agent-text').value;if(!v){snack('文本框是空的');return}
+ const ack=await sendText(v);
+ if(ack.ok)$('agent-text').value=''; // 失败保留原文方便重试
+});
+$('agent-text').addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key=='Enter'){e.preventDefault();$('btn-agent-send').click()}
+});
+
+/* ================= window.vitRemote API（坐标百分比 0–100） ================= */
+function keyAction(name){
+ const n=String(name||'').toLowerCase();
+ if(['back','home','recents','notif','qs','lock'].includes(n))return sendCmd('global',{name:n});
+ if(n=='power-menu'||n=='powermenu')return sendCmd('global',{name:'power'});
+ if(n=='power')return sendCmd('power');
+ if(n=='wake')return sendCmd('wake');
+ if(n=='volume-up'||n=='volumeup'||n=='vol-up')return sendCmd('volume',{name:'up'});
+ if(n=='volume-down'||n=='volumedown'||n=='vol-down')return sendCmd('volume',{name:'down'});
+ if(n=='enter')return sendCmd('enter');
+ if(n=='backspace')return sendCmd('backspace',{n:1});
+ if(n=='escape'||n=='esc')return sendCmd('global',{name:'back'});
+ return sendCmd('key',{name:n}); // tab/up/down/left/right/home/end/pageup/pagedown/delete/space 等
+}
 window.vitRemote={
- state:()=>({connected:authed&&!!(ws&&ws.readyState==1),status:$('stt').textContent,
-  screen:{width:info.w||0,height:info.h||0},quality:q,capture:info.capture||'',
-  clients:info.clients||0,model:info.model||'',android:info.android||'',
-  battery:info.battery,encodeMs:info.encMs||0,cursor:{x:Math.round(cursorX),y:Math.round(cursorY)}}),
- tap:(x,y)=>{setCursor(x,y);send(`t:${pct(x)},${pct(y)}`)},
- longPress:(x,y)=>{setCursor(x,y);send(`l:${pct(x)},${pct(y)}`)},
- swipe:dir=>{const m={up:[5000,7200,5000,2800],down:[5000,2800,5000,7200],
-   left:[7800,5000,2200,5000],right:[2200,5000,7800,5000]}[dir];
-  if(m)send(`s:${m[0]},${m[1]},${m[2]},${m[3]},280`)},
- typeText:text=>{if(text)send('x:'+text)},
- key:name=>{const m={'volume-up':'v:up','volume-down':'v:down'}[name];
-  if(m)send(m);else if(name=='power')send('P');
-  else if(['back','home','recents','notif','qs','lock'].includes(name))a(name)},
- screenshot:()=>shot(),
- refreshLog:()=>send('g'),
+ state:()=>({connected:isConnected(),status:$('stt').textContent,
+  screen:{width:info.w||0,height:info.h||0,on:info.screenOn==null?null:!!info.screenOn,
+   locked:info.locked==null?null:!!info.locked,orientation:info.orientation||''},
+  foreground:info.foreground||'',quality:q,capture:info.capture||'',
+  rootOn:!!info.rootOn,rootAvail:!!info.rootAvail,strongPin:!!info.strongPin,audioOn,
+  clients:info.clients||0,model:info.model||'',android:info.android||'',sdk:info.sdk||0,
+  battery:info.battery,charging:!!info.charging,encodeMs:info.encMs||0,
+  fps:lastFps,kbps:lastKbps,latencyMs:lastLatency,
+  ver:info.ver||'',updateAvailable:!!info.updateAvailable,latestVersion:info.latestVersion||'',
+  idleMin:info.idleMin,autoOffMin:info.autoOffMin,wakeOnConnect:!!info.wakeOnConnect,keepScreenOn:!!info.keepScreenOn,
+  lastError,lastAck,cursor:{x:Math.round(cursorX),y:Math.round(cursorY)}}),
+ tap:(x,y)=>{setCursor(x,y);return sendCmd('tap',{x:pct(x),y:pct(y)})},
+ longPress:(x,y,ms)=>{setCursor(x,y);return sendCmd('long',{x:pct(x),y:pct(y),ms:ms||600})},
+ drag:(x1,y1,x2,y2,ms)=>sendCmd('drag',{x1:pct(x1),y1:pct(y1),x2:pct(x2),y2:pct(y2),ms:ms||400}),
+ swipe:(a,b,c,d,ms)=>{
+  if(typeof a=='string'){
+   const m={up:[50,72,50,28],down:[50,28,50,72],left:[78,50,22,50],right:[22,50,78,50]}[a];
+   if(!m)return Promise.resolve(failAck(++cmdSeq,'swipe','未知滑动方向：'+a+'（用 up/down/left/right 或坐标）'));
+   return sendCmd('swipe',{x1:pct(m[0]),y1:pct(m[1]),x2:pct(m[2]),y2:pct(m[3]),ms:b||280});
+  }
+  return sendCmd('swipe',{x1:pct(a),y1:pct(b),x2:pct(c),y2:pct(d),ms:ms||280});
+ },
+ pinch:(x,y,scale,ms)=>sendCmd('pinch',{x:pct(x),y:pct(y),scale:scale||1.5,ms:ms||400}),
+ typeText:s=>sendText(String(s==null?'':s)),
+ key:keyAction,
+ combo:keys=>{
+  const arr=Array.isArray(keys)?keys:String(keys||'').split('+').map(s=>s.trim()).filter(Boolean);
+  return sendCmd('combo',{keys:arr});
+ },
+ uiTree:()=>uiBusy?Promise.resolve({t:'ack',id:0,ok:false,m:'界面读取进行中，稍后再试',ch:'',data:{}}):refreshUi(),
+ findText:async s=>{const ack=await sendCmd('find',{s:String(s)});
+  if(ack.ok&&ack.data&&ack.data.matches)renderNodes(ack.data.matches);
+  showUiResult('查找「'+s+'」',ack);return ack},
+ tapText:async s=>{const ack=await sendCmd('tapText',{s:String(s)});showUiResult('按文字点击「'+s+'」',ack);return ack},
+ waitForText:async(s,timeoutMs)=>{const ack=await sendCmd('waitText',{s:String(s),timeoutMs:timeoutMs||10000});
+  showUiResult('等待「'+s+'」',ack);return ack},
+ scrollUntilText:async(s,max)=>{const ack=await sendCmd('scrollText',{s:String(s),max:max||10});
+  showUiResult('滚动查找「'+s+'」',ack);return ack},
+ screenshot:()=>doScreenshot(),
+ clipboardGet:()=>clipGet(),
+ clipboardSet:s=>clipSet(String(s==null?'':s)),
+ wake:()=>sendCmd('wake'),
+ refreshLog:()=>refreshLog(),
+ keyframe:()=>sendCmd('keyframe'),
+ send:(action,params)=>sendCmd(action,params), // 原始指令，坐标 0..10000
+ batch:async actions=>{
+  const out=[];
+  for(const item of(actions||[])){
+   if(!item||!item.a){out.push({t:'ack',id:0,ok:false,m:'batch 步骤缺少 a 动作名',ch:'',data:{}});continue}
+   if(item.a=='wait'||item.a=='delay'){
+    await new Promise(r=>setTimeout(r,Math.min(60000,item.ms||500)));
+    out.push({t:'ack',id:0,ok:true,m:'已等待 '+(item.ms||500)+' ms',ch:'',data:{}});continue;
+   }
+   const alias={longPress:'long',typeText:'text',findText:'find',waitForText:'waitText',scrollUntilText:'scrollText'};
+   const a=alias[item.a]||item.a;
+   const params={};
+   for(const k in item)if(k!='a')params[k]=item[k];
+   if(a=='text'&&params.s==null&&params.text!=null){params.s=params.text;delete params.text}
+   if(['tap','long','drag','swipe','pinch'].includes(a))
+    for(const k of['x','y','x1','y1','x2','y2'])if(params[k]!=null)params[k]=pct(params[k]); // batch 坐标也是百分比
+   if(a=='swipe'&&typeof item.dir=='string'){out.push(await vitRemote.swipe(item.dir,item.ms));continue}
+   out.push(await sendCmd(a,params)); // 顺序执行，失败不中断，逐个返回 ack
+  }
+  return out;
+ },
 };
-$('btn-agent-tap').onclick=()=>vitRemote.tap(+$('agent-x').value,+$('agent-y').value);
-$('btn-agent-long').onclick=()=>vitRemote.longPress(+$('agent-x').value,+$('agent-y').value);
-$('btn-agent-send').onclick=()=>{vitRemote.typeText($('agent-text').value);$('agent-text').value=''};
-$('agent-text').addEventListener('keydown',e=>{if(e.key=='Enter')$('btn-agent-send').click()});
-$('btn-diag').onclick=()=>vitRemote.refreshLog();
-scr.addEventListener('keydown',e=>{
- const step=e.shiftKey?10:2;let used=true;
- if(e.key=='ArrowLeft')setCursor(cursorX-step,cursorY);
- else if(e.key=='ArrowRight')setCursor(cursorX+step,cursorY);
- else if(e.key=='ArrowUp')setCursor(cursorX,cursorY-step);
- else if(e.key=='ArrowDown')setCursor(cursorX,cursorY+step);
- else if(e.key=='Enter')vitRemote.tap(cursorX,cursorY);
- else if(e.key=='Escape')a('back');
- else used=false;
- if(used){e.preventDefault();e.stopPropagation()}});
-scr.addEventListener('pointerdown',e=>{const p=pos(e);setCursor(p[0]/100,p[1]/100)});
 setCursor(50,50);
 try{if(sessionStorage.pin){$('pin').value=sessionStorage.pin;connect()}else setStatus('未连接')}catch(e){setStatus('未连接')}
 </script>

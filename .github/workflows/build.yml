@@ -71,11 +71,11 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           cp "$APK" "vitRemote-$VERSION.apk"
           cat > release-notes.md <<'NOTES'
-          - 新增增强 PIN 开关：16 位字母数字混合，分组显示，公网访问务必开启
-          - PIN 改为连接后认证，不再出现在网址里
-          - PIN 失败限速锁定，最多 3 个设备同时连接
-          - 网页长 PIN 输入、显示/隐藏、锁定倒计时提示
-          - 内网仍可用 6 位数字 PIN，两种 PIN 分别保存
+          - 新增网页 JSON 控制协议：拖拽、双指缩放、界面文字查找点击、剪贴板与组合键
+          - 文本输入修复标点，支持选区插入、连删与长文本
+          - 新增声音传输与文件上传（增强 PIN），上传的 APK 可拉起系统安装器
+          - 新增连接唤醒、保持亮屏、空闲自动断开与服务器定时关闭
+          - App 内检查/下载更新，安装前校验包大小与 SHA-256
           NOTES
           gh release create "$GITHUB_REF_NAME" "vitRemote-$VERSION.apk" \
             --title "vitRemote $GITHUB_REF_NAME" \

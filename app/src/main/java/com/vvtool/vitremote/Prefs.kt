@@ -25,6 +25,40 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("strong_pin", false)
         set(v) = sp.edit().putBoolean("strong_pin", v).apply()
 
+    /** Wake the screen when a web client connects (default on). */
+    var wakeOnConnect: Boolean
+        get() = sp.getBoolean("wake_on_connect", true)
+        set(v) = sp.edit().putBoolean("wake_on_connect", v).apply()
+
+    /** Keep the screen on while a client is connected (uses more battery). */
+    var keepScreenOn: Boolean
+        get() = sp.getBoolean("keep_screen_on", false)
+        set(v) = sp.edit().putBoolean("keep_screen_on", v).apply()
+
+    /** Disconnect a client after this many minutes without control commands; 0 = never. */
+    var idleMin: Int
+        get() = sp.getInt("idle_min", 0)
+        set(v) = sp.edit().putInt("idle_min", v.coerceIn(0, 10080)).apply()
+
+    /** Turn the web server off this many minutes after it starts; 0 = never. */
+    var autoOffMin: Int
+        get() = sp.getInt("auto_off_min", 0)
+        set(v) = sp.edit().putInt("auto_off_min", v.coerceIn(0, 10080)).apply()
+
+    /** Check GitHub Releases for a newer version automatically (default on). */
+    var autoUpdate: Boolean
+        get() = sp.getBoolean("auto_update", true)
+        set(v) = sp.edit().putBoolean("auto_update", v).apply()
+
+    var lastUpdateCheck: Long
+        get() = sp.getLong("last_update_check", 0L)
+        set(v) = sp.edit().putLong("last_update_check", v).apply()
+
+    /** Latest version seen by the updater, so the web page can hint after a restart. */
+    var lastKnownLatest: String
+        get() = sp.getString("last_known_latest", "") ?: ""
+        set(v) = sp.edit().putString("last_known_latest", v).apply()
+
     /** The PIN currently in effect, in the mode selected by [strongPin]. */
     val pin: String
         get() = if (strongPin) strongPinValue else simplePinValue

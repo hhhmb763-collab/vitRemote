@@ -65,4 +65,34 @@
     <string name="root_denied">被拒绝</string>
     <string name="root_none">无 root</string>
     <string name="root_working">处理中…</string>
+    <string name="perm_audio">声音传输</string>
+    <string name="audio_hint">网页开启声音后把手机播放的声音传过去，需要麦克风权限（系统要求，实际采集的是播放声音）。</string>
+    <string name="server_wake_on_connect">连接时唤醒屏幕</string>
+    <string name="server_keep_screen_on">连接时保持亮屏</string>
+    <string name="keep_screen_hint">保持亮屏会更耗电；连接断开后自动恢复正常熄屏。</string>
+    <string name="server_idle_min">空闲自动断开（分钟）</string>
+    <string name="server_auto_off_min">服务器定时关闭（分钟）</string>
+    <string name="minutes_hint">填 0 表示不限。空闲断开只看控制操作，心跳和查看信息不算；定时关闭从服务器启动时算起。</string>
+    <string name="minutes_range">分钟数请填 0–10080（0=不限）</string>
+    <string name="section_update">更新</string>
+    <string name="update_auto">自动检查更新</string>
+    <string name="update_check">检查更新</string>
+    <string name="update_checking">检查中…</string>
+    <string name="update_download">下载更新</string>
+    <string name="update_install">安装更新</string>
+    <string name="update_cancel">取消下载</string>
+    <string name="update_current">当前版本 v%1$s</string>
+    <string name="update_latest">已是最新版 v%1$s</string>
+    <string name="update_available">有新版 v%1$s（%2$s）</string>
+    <string name="update_available_title">有新版 v%1$s</string>
+    <string name="update_size">安装包大小：%1$s</string>
+    <string name="update_later">稍后</string>
+    <string name="update_check_failed">检查更新失败：%1$s</string>
+    <string name="update_progress">%1$s / %2$s（%3$d%%）</string>
+    <string name="update_downloaded">更新包已下载并校验通过</string>
+    <string name="update_need_install_perm_title">需要允许安装未知应用</string>
+    <string name="update_need_install_perm">覆盖升级需要先允许 vitRemote 安装未知应用。点「去授权」打开系统设置并允许，回来后再点「安装更新」。</string>
+    <string name="update_go_authorize">去授权</string>
+    <string name="update_after_hint">升级完成后请重新确认无障碍服务与网页服务器状态（覆盖升级后无障碍可能需要重新开启）</string>
+    <string name="update_install_failed">拉起安装器失败：%1$s</string>
 </resources>

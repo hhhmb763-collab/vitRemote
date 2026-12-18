@@ -21,6 +21,7 @@ import java.util.zip.GZIPOutputStream
 class WebServer(
     private val port: Int,
     private val pin: String,
+    private val strongPin: Boolean,
     indexHtml: ByteArray,
     private val listener: Listener,
 ) {
@@ -104,18 +105,21 @@ class WebServer(
                 val i = l.indexOf(':')
                 if (i > 0) headers[l.substring(0, i).trim().lowercase()] = l.substring(i + 1).trim()
             }
+            val method = reqLine.split(' ').getOrElse(0) { "GET" }
             val target = reqLine.split(' ').getOrElse(1) { "/" }
             val path = target.substringBefore('?')
             val query = target.substringAfter('?', "")
             val key = headers["sec-websocket-key"]
+            // Source identity for rate limiting. Behind a Cloudflare tunnel every
+            // socket arrives from 127.0.0.1, so prefer the tunnel's client-IP
+            // headers when present; direct LAN connections use the socket IP.
+            val source = headers["cf-connecting-ip"]?.trim()?.takeIf { it.isNotEmpty() }
+                ?: headers["x-forwarded-for"]?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() }
+                ?: s.inetAddress?.hostAddress ?: "?"
 
-            if (path == "/ws" && key != null) {
-                // Source identity for rate limiting. Behind a Cloudflare tunnel every
-                // socket arrives from 127.0.0.1, so prefer the tunnel's client-IP
-                // headers when present; direct LAN connections use the socket IP.
-                val source = headers["cf-connecting-ip"]?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: headers["x-forwarded-for"]?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: s.inetAddress?.hostAddress ?: "?"
+            if (path == "/upload") {
+                handleUpload(s, inp, out, headers, method, source)
+            } else if (path == "/ws" && key != null) {
                 val accept = Base64.encodeToString(
                     MessageDigest.getInstance("SHA-1")
                         .digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray()),
@@ -185,6 +189,100 @@ class WebServer(
         out.write(body); out.flush()
     }
 
+    private fun respondJson(out: OutputStream, status: String, json: org.json.JSONObject) =
+        respond(out, status, "application/json; charset=utf-8", json.toString().toByteArray(Charsets.UTF_8))
+
+    /** Seconds left of this source's PIN lockout, 0 when not locked. */
+    private fun lockedRemainSec(source: String): Long {
+        val state = failStates[source] ?: return 0
+        synchronized(state) {
+            val now = System.currentTimeMillis()
+            return if (now < state.lockedUntil) (state.lockedUntil - now + 999) / 1000 else 0
+        }
+    }
+
+    /** Record one PIN failure; returns (failure count, lock seconds just imposed). */
+    private fun recordFailure(source: String): Pair<Int, Long> {
+        val state = failStates.computeIfAbsent(source) { FailState() }
+        synchronized(state) {
+            val count = ++state.failures
+            var lockSec = 0L
+            if (count >= MAX_FAILURES) {
+                val lockMs = minOf(BASE_LOCK_MS shl minOf(state.lockLevel, 10), MAX_LOCK_MS)
+                state.lockLevel++
+                state.failures = 0
+                state.lockedUntil = System.currentTimeMillis() + lockMs
+                lockSec = lockMs / 1000
+            }
+            return count to lockSec
+        }
+    }
+
+    private fun clearFailures(source: String) {
+        failStates[source]?.let { synchronized(it) { it.failures = 0; it.lockLevel = 0; it.lockedUntil = 0 } }
+    }
+
+    private fun pinMatches(given: String): Boolean = given.isNotEmpty() && MessageDigest.isEqual(
+        Prefs.normalizePin(given).toByteArray(Charsets.UTF_8),
+        Prefs.normalizePin(pin).toByteArray(Charsets.UTF_8)
+    )
+
+    /**
+     * POST /upload: raw file body, PIN in the X-Vit-Pin header, percent-encoded
+     * name in X-File-Name. Strong-PIN mode only; PIN failures count into the
+     * same per-source lockout as WebSocket auth. The PIN is never logged.
+     */
+    private fun handleUpload(
+        s: Socket, inp: InputStream, out: OutputStream,
+        headers: Map<String, String>, method: String, source: String,
+    ) {
+        fun fail(status: String, msg: String, retry: Long = 0) {
+            respondJson(out, status, org.json.JSONObject()
+                .put("ok", false).put("m", msg).put("retry", retry))
+            s.close()
+        }
+        if (method != "POST") return fail("405 Method Not Allowed", "上传请用 POST")
+        if (!strongPin) {
+            Diag.log("client", "文件上传被拒：未开启增强 PIN 来源=$source")
+            return fail("403 Forbidden", "文件上传仅在增强 PIN 模式下可用，请先在手机上开启增强 PIN")
+        }
+        val remain = lockedRemainSec(source)
+        if (remain > 0) {
+            Diag.log("client", "文件上传 PIN 校验被锁定拒绝 来源=$source 剩余=${remain}秒")
+            return fail("429 Too Many Requests", "尝试次数过多，已锁定，请 $remain 秒后再试", remain)
+        }
+        if (!pinMatches(headers["x-vit-pin"] ?: "")) {
+            val (count, lockSec) = recordFailure(source)
+            Diag.log("client", "文件上传 PIN 校验失败 第 $count 次 来源=$source" +
+                if (lockSec > 0) " 已锁定 $lockSec 秒" else "")
+            return fail("401 Unauthorized",
+                if (lockSec > 0) "PIN 不正确，尝试次数过多，已锁定 $lockSec 秒" else "PIN 不正确", lockSec)
+        }
+        clearFailures(source)
+        val declared = headers["content-length"]?.toLongOrNull() ?: -1L
+        if (declared < 0) return fail("411 Length Required", "缺少文件大小（Content-Length）")
+        if (declared > Uploads.MAX_BYTES) return fail("413 Payload Too Large", "文件超过 200MB 上限")
+        s.soTimeout = 60000 // per-read timeout; large uploads over a tunnel are slow but steady
+        try {
+            val stored = Uploads.store(inp, headers["x-file-name"], declared)
+            respondJson(out, "200 OK", org.json.JSONObject()
+                .put("ok", true)
+                .put("m", "已保存到 Download/vitRemote/${stored.name}")
+                .put("name", stored.name)
+                .put("size", stored.size)
+                .put("apk", stored.apk))
+        } catch (e: Uploads.UploadException) {
+            Diag.log("client", "文件上传失败 来源=$source 原因=${e.message}")
+            fail("${e.code} Error", e.message ?: "上传失败")
+            return
+        } catch (e: Exception) {
+            Diag.logError("client", "文件上传异常 来源=$source", e)
+            fail("500 Internal Server Error", "上传失败，请重试")
+            return
+        }
+        s.close()
+    }
+
     private fun readLine(inp: InputStream): String? {
         val sb = StringBuilder()
         while (true) {
@@ -246,34 +344,15 @@ class WebServer(
      * The PIN itself is never logged.
      */
     private fun checkAuth(c: Client, msg: String): String? {
-        val now = System.currentTimeMillis()
-        val state = failStates.computeIfAbsent(c.addr) { FailState() }
-        synchronized(state) {
-            if (now < state.lockedUntil) {
-                val remainSec = (state.lockedUntil - now + 999) / 1000
-                Diag.log("client", "PIN 校验被锁定拒绝 来源=${c.addr} 剩余=${remainSec}秒")
-                c.send(authFailJson("尝试次数过多，已锁定，请 $remainSec 秒后再试", remainSec))
-                return "PIN 锁定中拒绝"
-            }
+        val remainSec = lockedRemainSec(c.addr)
+        if (remainSec > 0) {
+            Diag.log("client", "PIN 校验被锁定拒绝 来源=${c.addr} 剩余=${remainSec}秒")
+            c.send(authFailJson("尝试次数过多，已锁定，请 $remainSec 秒后再试", remainSec))
+            return "PIN 锁定中拒绝"
         }
         val given = if (msg.startsWith("auth:")) msg.substring(5) else ""
-        val ok = given.isNotEmpty() && MessageDigest.isEqual(
-            Prefs.normalizePin(given).toByteArray(Charsets.UTF_8),
-            Prefs.normalizePin(pin).toByteArray(Charsets.UTF_8)
-        )
-        if (!ok) {
-            var lockSec = 0L
-            var count = 0
-            synchronized(state) {
-                count = ++state.failures
-                if (count >= MAX_FAILURES) {
-                    val lockMs = minOf(BASE_LOCK_MS shl minOf(state.lockLevel, 10), MAX_LOCK_MS)
-                    state.lockLevel++
-                    state.failures = 0
-                    state.lockedUntil = now + lockMs
-                    lockSec = lockMs / 1000
-                }
-            }
+        if (!pinMatches(given)) {
+            val (count, lockSec) = recordFailure(c.addr)
             Diag.log("client", "PIN 校验失败 第 $count 次 来源=${c.addr}" +
                 if (lockSec > 0) " 已锁定 $lockSec 秒" else "")
             c.send(authFailJson(
@@ -287,8 +366,9 @@ class WebServer(
             c.send(authFailJson("连接数已满（最多 $MAX_AUTHED_CLIENTS 个），请先断开其他设备", 0))
             return "连接数已满"
         }
-        synchronized(state) { state.failures = 0; state.lockLevel = 0; state.lockedUntil = 0 }
+        clearFailures(c.addr)
         c.authenticated = true
+        c.lastControlAt = System.currentTimeMillis()
         pendingAuth.decrementAndGet()
         clients.add(c)
         // Heartbeat: the page pings every few seconds; silence means it is gone
@@ -313,6 +393,9 @@ class WebServer(
         @Volatile var kbps = 2000
         @Volatile var fps = 30
         @Volatile var lastFrameCrc = 0L
+        @Volatile var audioOn = false        // this client wants the PCM audio stream (binary type 5)
+        /** Last control command time (heartbeat/info do not count); for idle disconnect. */
+        @Volatile var lastControlAt = System.currentTimeMillis()
 
         fun setTimeout(ms: Int) { socket.soTimeout = ms }
 

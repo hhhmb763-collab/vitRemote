@@ -65,4 +65,34 @@
     <string name="root_denied">Denied</string>
     <string name="root_none">No root</string>
     <string name="root_working">Working…</string>
+    <string name="perm_audio">Audio streaming</string>
+    <string name="audio_hint">Streams the phone\'s playback audio to the web page. Needs the microphone permission (system requirement; playback audio is what gets captured).</string>
+    <string name="server_wake_on_connect">Wake screen on connect</string>
+    <string name="server_keep_screen_on">Keep screen on while connected</string>
+    <string name="keep_screen_hint">Keeping the screen on uses more battery; normal screen timeout resumes after disconnect.</string>
+    <string name="server_idle_min">Idle disconnect (minutes)</string>
+    <string name="server_auto_off_min">Auto-stop server (minutes)</string>
+    <string name="minutes_hint">0 means never. Idle time counts control actions only, not heartbeat or info; auto-stop counts from server start.</string>
+    <string name="minutes_range">Minutes must be 0-10080 (0 = never)</string>
+    <string name="section_update">Update</string>
+    <string name="update_auto">Check for updates automatically</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_download">Download update</string>
+    <string name="update_install">Install update</string>
+    <string name="update_cancel">Cancel download</string>
+    <string name="update_current">Current version v%1$s</string>
+    <string name="update_latest">Already up to date (v%1$s)</string>
+    <string name="update_available">New version v%1$s (%2$s)</string>
+    <string name="update_available_title">New version v%1$s</string>
+    <string name="update_size">Package size: %1$s</string>
+    <string name="update_later">Later</string>
+    <string name="update_check_failed">Update check failed: %1$s</string>
+    <string name="update_progress">%1$s / %2$s (%3$d%%)</string>
+    <string name="update_downloaded">Update downloaded and verified</string>
+    <string name="update_need_install_perm_title">Allow installing unknown apps</string>
+    <string name="update_need_install_perm">Updating in place needs permission to install unknown apps. Tap Authorize, allow it in system settings, then come back and tap Install update.</string>
+    <string name="update_go_authorize">Authorize</string>
+    <string name="update_after_hint">After updating, re-check the accessibility service and web server (accessibility may need re-enabling after an in-place upgrade)</string>
+    <string name="update_install_failed">Could not open the installer: %1$s</string>
 </resources>
