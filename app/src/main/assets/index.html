@@ -14,6 +14,12 @@ body{background:var(--bg);color:var(--on);font:400 14px/20px system-ui,-apple-sy
 .app{height:100%;display:flex;gap:28px;padding:20px;justify-content:center;align-items:stretch}
 .phone{height:100%;display:flex;gap:12px;align-items:center;min-width:0;flex:1;justify-content:center}
 .col{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0;flex:1}
+body.landscape .app{gap:8px;padding:8px}
+body.landscape .panel{display:none}
+body.landscape.panel-open .panel{display:flex}
+body.landscape #scr{width:min(100%,calc((100dvh - 64px)*var(--ar)))}
+body.fit-width #scr{width:100%}
+body.fit-height #scr{width:min(100%,calc((100dvh - 64px)*var(--ar)))}
 #scr{--ar:.4615;width:min(100%,calc((100vh - 148px)*var(--ar)));width:min(100%,calc((100dvh - 148px)*var(--ar)));height:auto;flex:none;aspect-ratio:9/19.5;background:#000;border-radius:24px;overflow:hidden;position:relative;touch-action:none;user-select:none;box-shadow:0 2px 12px rgba(0,0,0,.25);cursor:pointer}
 #scr video,#scr img,#scr canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;pointer-events:none;-webkit-user-drag:none}
 #ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#d6d6e0;background:rgba(0,0,0,.45);pointer-events:none;text-align:center;padding:16px;z-index:2}
@@ -236,6 +242,10 @@ button.confirming{background:var(--error)!important;color:#fff!important}
    <div class="row">
     <button id="btn-game-mode" data-testid="btn-game-mode" aria-label="开启或关闭游戏模式" aria-pressed="false">开启游戏模式</button>
     <button id="btn-game-compat" data-testid="btn-game-compat" aria-label="开启或关闭游戏兼容模式" aria-pressed="false">游戏兼容：关</button>
+    <button id="btn-fullscreen" data-testid="btn-fullscreen" aria-label="全屏显示手机画面">全屏</button>
+    <label>缩放 <select id="fit-mode" data-testid="fit-mode" aria-label="画面缩放适配">
+     <option value="auto">自动适配</option><option value="width">适宽</option><option value="height">适高</option>
+    </select></label>
     <label>低延迟预设 <select id="game-preset" data-testid="game-preset" aria-label="游戏低延迟预设档位">
      <option value="smooth">流畅优先 480宽 · 800kbps · 60fps</option>
      <option value="balanced">均衡 720宽 · 1800kbps · 60fps</option>
@@ -942,7 +952,11 @@ function layoutOverlay(){
  el.style.left=o.left+'px';el.style.top=o.top+'px';
  el.style.width=o.width+'px';el.style.height=o.height+'px';
  if(info.w&&info.h){scr.style.aspectRatio=info.w+'/'+info.h;scr.style.setProperty('--ar',info.w/info.h);
-  document.body.classList.toggle('landscape',info.w>info.h)}
+  const land=info.w>info.h;
+  if(land!=document.body.classList.contains('landscape')){
+   document.body.classList.toggle('landscape',land);
+   if(typeof panelOpen!='undefined'){panelOpen=!land;applyPanel()} // 横屏自动收面板让画面占满，竖屏恢复
+  }}
  positionCursor();
 }
 function positionCursor(){
@@ -1521,7 +1535,10 @@ function fillStreamFromGamePreset(){
 function clearStreamCustom(note){
  streamCustom=null;streamCustomSent=false;streamPaused=false;
  try{localStorage.removeItem('vitStreamCustom')}catch(e){}
- if($('game-preset').value=='custom')$('game-preset').value=gamePreset;
+$('btn-fullscreen').addEventListener('click',()=>{const el=document.querySelector('.phone');if(document.fullscreenElement)document.exitFullscreen();else if(el.requestFullscreen)el.requestFullscreen();setTimeout(layoutOverlay,300)});
+$('fit-mode').addEventListener('change',e=>{document.body.classList.toggle('fit-width',e.target.value=='width');document.body.classList.toggle('fit-height',e.target.value=='height');setTimeout(layoutOverlay,50)});
+document.addEventListener('fullscreenchange',()=>setTimeout(layoutOverlay,100));
+$('game-preset').value=gamePreset;
  if(note)streamStatus(note);
  updateModeStatus();
 }
