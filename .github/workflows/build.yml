@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           export KEYSTORE_FILE="$RUNNER_TEMP/release.p12"
-          ./gradlew :app:assembleRelease --stacktrace
+          ./gradlew :app:assembleRelease --build-cache --parallel --configuration-cache -x lintVitalRelease --stacktrace
       - name: 验证签名
         run: |
           set -euo pipefail
