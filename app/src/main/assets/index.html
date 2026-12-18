@@ -14,12 +14,25 @@ body{background:var(--bg);color:var(--on);font:400 14px/20px system-ui,-apple-sy
 .app{height:100%;display:flex;gap:28px;padding:20px;justify-content:center;align-items:stretch}
 .phone{height:100%;display:flex;gap:12px;align-items:center;min-width:0;flex:1;justify-content:center}
 .col{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0;flex:1}
-body.landscape .app{gap:8px;padding:8px}
+/* 横屏沉浸：画面按比例占满整个浏览器窗口，导航/侧键/状态悬浮不占布局 */
+body.landscape .app,body.immersive .app{gap:0;padding:0;height:100dvh}
+body.landscape .phone,body.immersive .phone{position:relative;width:100%;height:100%;gap:0}
+body.landscape .col,body.immersive .col{width:100%;height:100%;gap:0}
+body.landscape #scr,body.immersive #scr{width:min(100vw,calc(100dvh*var(--ar)));border-radius:0;box-shadow:none;margin:auto}
+body.landscape .nav,body.immersive .nav{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:8;background:rgba(20,20,28,.55);backdrop-filter:blur(6px);opacity:.85}
+body.landscape .nav .ib,body.immersive .nav .ib{color:#fff}
+body.landscape .side,body.immersive .side{position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:8;opacity:.85}
+body.landscape .side .ib,body.immersive .side .ib{background:rgba(20,20,28,.55);color:#fff;backdrop-filter:blur(6px)}
+body.landscape #stat,body.immersive #stat{position:fixed;left:10px;top:10px;z-index:8;color:#fff;background:rgba(20,20,28,.55);padding:2px 10px;border-radius:10px;height:auto}
+body.landscape #main-status,body.immersive #main-status{position:fixed;left:10px;bottom:10px;z-index:8;color:#fff;background:rgba(20,20,28,.55);padding:2px 10px;border-radius:10px;max-width:44vw;text-align:left}
 body.landscape .panel{display:none}
-body.landscape.panel-open .panel{display:flex}
-body.landscape #scr{width:min(100%,calc((100dvh - 64px)*var(--ar)))}
+body.landscape.panel-open .panel,body.immersive.panel-open .panel{display:flex;position:fixed;top:0;right:0;bottom:0;z-index:9;width:min(350px,94vw);background:var(--bg);box-shadow:-4px 0 24px rgba(0,0,0,.3);padding:56px 14px 20px}
+body.immersive .panel{display:none}
 body.fit-width #scr{width:100%}
+body.landscape.fit-width #scr,body.immersive.fit-width #scr{width:100vw}
 body.fit-height #scr{width:min(100%,calc((100dvh - 64px)*var(--ar)))}
+body.landscape.fit-height #scr,body.immersive.fit-height #scr{width:min(100vw,calc(100dvh*var(--ar)))}
+#btn-immersive{position:fixed;top:12px;right:148px;z-index:8;height:40px;padding:0 16px;border-radius:20px;background:var(--pc);color:var(--on-pc);font-weight:500;box-shadow:0 2px 8px rgba(0,0,0,.2)}
 #scr{--ar:.4615;width:min(100%,calc((100vh - 148px)*var(--ar)));width:min(100%,calc((100dvh - 148px)*var(--ar)));height:auto;flex:none;aspect-ratio:9/19.5;background:#000;border-radius:24px;overflow:hidden;position:relative;touch-action:none;user-select:none;box-shadow:0 2px 12px rgba(0,0,0,.25);cursor:pointer}
 #scr video,#scr img,#scr canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;pointer-events:none;-webkit-user-drag:none}
 #ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#d6d6e0;background:rgba(0,0,0,.45);pointer-events:none;text-align:center;padding:16px;z-index:2}
@@ -106,8 +119,7 @@ button:disabled{opacity:.45;cursor:default}
 #scr:focus{outline:3px solid var(--primary);outline-offset:2px}
 
 /* 游戏模式 */
-body.landscape .app{gap:16px;padding:12px}
-body.landscape #scr{border-radius:16px}
+
 #game-overlay{position:absolute;pointer-events:none;z-index:3;overflow:hidden}
 #game-grid{position:absolute;inset:0;display:none;background-image:linear-gradient(to right,rgba(255,82,82,.55) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,82,82,.55) 1px,transparent 1px);background-size:10% 10%}
 #game-grid .gl{position:absolute;font-size:10px;line-height:12px;color:#fff;background:rgba(0,0,0,.55);padding:0 3px;border-radius:3px;transform:translate(-50%,0)}
@@ -149,6 +161,7 @@ button.confirming{background:var(--error)!important;color:#fff!important}
  <button class="filled" id="btn-connect" data-testid="btn-connect" aria-label="连接手机">连接</button>
 </div></div>
 
+<button id="btn-immersive" data-testid="btn-immersive" aria-label="沉浸全屏，画面铺满浏览器窗口" aria-pressed="false">沉浸全屏</button>
 <button id="btn-panel-toggle" data-testid="btn-panel-toggle" aria-label="显示或隐藏状态与智能体面板" aria-expanded="true">状态/智能体</button>
 
 <main class="app" aria-label="vitRemote 手机远程控制">
@@ -1562,8 +1575,13 @@ function clearStreamCustom(note){
  streamCustom=null;streamCustomSent=false;streamPaused=false;
  try{localStorage.removeItem('vitStreamCustom')}catch(e){}
 $('btn-fullscreen').addEventListener('click',()=>{const el=document.querySelector('.phone');if(document.fullscreenElement)document.exitFullscreen();else if(el.requestFullscreen)el.requestFullscreen();setTimeout(layoutOverlay,300)});
+function setImmersive(on){document.body.classList.toggle('immersive',on);$('btn-immersive').setAttribute('aria-pressed',on);$('btn-immersive').textContent=on?'退出沉浸':'沉浸全屏';setTimeout(layoutOverlay,80)}
+$('btn-immersive').addEventListener('click',async()=>{const on=!document.body.classList.contains('immersive');setImmersive(on);
+ try{if(on&&!document.fullscreenElement&&document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
+ else if(!on&&document.fullscreenElement)await document.exitFullscreen()}catch(e){/* 浏览器拒绝全屏时仍保持沉浸布局铺满窗口 */}
+ setTimeout(layoutOverlay,300)});
 $('fit-mode').addEventListener('change',e=>{document.body.classList.toggle('fit-width',e.target.value=='width');document.body.classList.toggle('fit-height',e.target.value=='height');setTimeout(layoutOverlay,50)});
-document.addEventListener('fullscreenchange',()=>setTimeout(layoutOverlay,100));
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('immersive'))setImmersive(false);setTimeout(layoutOverlay,100)});
 $('game-preset').value=gamePreset;
  if(note)streamStatus(note);
  updateModeStatus();
