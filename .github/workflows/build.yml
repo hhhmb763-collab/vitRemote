@@ -2,7 +2,6 @@ name: 构建与发布
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -71,10 +70,9 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           cp "$APK" "vitRemote-$VERSION.apk"
           cat > release-notes.md <<'NOTES'
-          - 修复横屏画面被压小、触控点错：编码几何跟随方向，预设按短边
-          - Root 优先输入：常驻 su 异步派发，点击不等抬起，快速出牌
-          - 新增多点连点、流水批量动作与触控校准落点读数
-          - 新增 Root 高清截图，认牌面与视频流并行
+          - 横屏画面占满整个浏览器窗口：零边距，导航与侧键悬浮不占布局
+          - 新增沉浸全屏按钮，一键铺满，横屏点牌更准更好操作
+          - 构建改为仅打 tag 时一次构建发布，推代码不再重复构建
           NOTES
           gh release create "$GITHUB_REF_NAME" "vitRemote-$VERSION.apk" \
             --title "vitRemote $GITHUB_REF_NAME" \
