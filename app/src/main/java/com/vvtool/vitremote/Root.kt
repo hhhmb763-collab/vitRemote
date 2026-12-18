@@ -130,6 +130,53 @@ object RootShell {
         return code == 0
     }
 
+    /**
+     * Fire-and-forget: write the command to the resident su shell in the
+     * background and return as soon as it is queued. `input` spawns a fresh
+     * app_process per call (tens to hundreds of ms); waiting for it plus the
+     * swipe duration before acking made game taps feel a beat late and
+     * serialized every queued tap behind the previous one. The ack for
+     * these honestly says "已发送". Output is discarded so no stale lines
+     * pollute the marker protocol of synchronous exec().
+     */
+    fun execAsync(cmd: String): Boolean = synchronized(lock) {
+        if (!ensure()) return false
+        return try {
+            stdin!!.write("($cmd) >/dev/null 2>&1 &\n"); stdin!!.flush()
+            true
+        } catch (e: Throwable) {
+            Diag.logError("控制", "root 异步命令写入失败", e)
+            closeLocked()
+            false
+        }
+    }
+
+    private fun swipeCmd(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int) =
+        "input swipe ${x1.coerceIn(0, 10000)} ${y1.coerceIn(0, 10000)} " +
+            "${x2.coerceIn(0, 10000)} ${y2.coerceIn(0, 10000)} ${ms.coerceIn(1, 5000)}"
+
+    /** One same-point swipe tap, dispatched without waiting for it to finish. */
+    fun tapAsync(x: Int, y: Int, ms: Int): Boolean =
+        execAsync(swipeCmd(x, y, x, y, ms))
+
+    fun swipeAsync(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int): Boolean =
+        execAsync(swipeCmd(x1, y1, x2, y2, ms))
+
+    /**
+     * Many taps as ONE background shell sequence: order is preserved by the
+     * shell, taps are spaced by [gapMs], and the caller acks immediately
+     * instead of waiting for N `input` processes one by one.
+     */
+    fun tapManyAsync(points: List<Pair<Int, Int>>, ms: Int, gapMs: Int): Boolean {
+        if (points.isEmpty() || points.size > 64) return false
+        val gap = gapMs.coerceIn(0, 2000)
+        val seq = points.joinToString("; ") { (x, y) ->
+            swipeCmd(x, y, x, y, ms) +
+                if (gap > 0) "; sleep ${gap / 1000}.${(gap % 1000).toString().padStart(3, '0')}" else ""
+        }
+        return execAsync(seq)
+    }
+
     fun tap(x: Int, y: Int): Boolean =
         run("input tap ${x.coerceIn(0, 10000)} ${y.coerceIn(0, 10000)}")
 

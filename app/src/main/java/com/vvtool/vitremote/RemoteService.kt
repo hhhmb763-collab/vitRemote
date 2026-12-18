@@ -149,6 +149,12 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         // orientation (screen size is read fresh when placing it).
         if (::prefs.isInitialized && prefs.showCursor && cursorSeen)
             main.post { placeCursor() }
+        // Push fresh size/orientation at once: the web page otherwise keeps
+        // the old aspect for up to 4 s (heartbeat) and clicks map wrong.
+        if (::prefs.isInitialized) {
+            server?.clients?.forEach { it.send(info(it)) }
+            updateCapture()
+        }
     }
 
     override fun onDestroy() {
@@ -428,6 +434,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                 "foreground" to foregroundPkg,
                 "rootOn" to prefs.rootEnabled,
                 "rootAvail" to RootShell.available,
+                "inputChannel" to if (rootActive()) "Root" else "无障碍",
                 "strongPin" to prefs.strongPin,
                 "audioOn" to (c?.audioOn ?: (server?.clients?.any { it.audioOn } == true)),
                 "idleMin" to prefs.idleMin,
@@ -624,10 +631,14 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     private fun handleJson(c: WebServer.Client, json: String) {
         var id = -1L
         var action = ""
+        val t0 = SystemClock.uptimeMillis()
         val sent = AtomicBoolean(false)
         fun done(r: Res, data: JSONObject? = null) {
             if (!sent.compareAndSet(false, true)) return
-            if (!r.ok) Diag.log("control", "J指令 $action 失败 通道=${r.ch} 原因=${r.m}")
+            val took = SystemClock.uptimeMillis() - t0
+            if (!r.ok) Diag.log("control", "J指令 $action 失败 通道=${r.ch} 耗时=${took}ms 原因=${r.m}")
+            else if (action in setOf("tap", "tapMany", "long", "drag", "swipe", "hold"))
+                Diag.log("control", "J指令 $action 通道=${r.ch} 收到到ack=${took}ms")
             ack(c, id, r, data)
         }
         try {
@@ -656,14 +667,22 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
             }
             // Gesture with ack from the dispatch callback; root swipe as fallback
             fun gestureAck(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int, easeIn: Boolean, okMsg: String) {
-                if (prefs.gameCompat) {
-                    Diag.log("control", "手势 通道=Root优先(兼容) 坐标=$x1,$y1->$x2,$y2 时长=${ms}ms")
-                    bg.post {
-                        if (rootSwipe(x1, y1, x2, y2, ms)) done(Res(true, okMsg, CH_ROOT))
-                        else gesture10000(x1, y1, x2, y2, ms, easeIn) { ok ->
-                            done(if (ok) Res(true, okMsg, CH_A11Y)
-                                 else Res(false, "手势执行失败（被系统取消）", CH_A11Y))
-                        }
+                if (prefs.gameCompat || rootActive()) {
+                    // Root-first: with root enhancement on, gestures go
+                    // through the resident su shell (async dispatch);
+                    // accessibility is only the no-root fallback.
+                    // Async root dispatch + immediate ack: waiting for the
+                    // `input` process and the swipe itself before acking
+                    // serialized quick plays behind each other.
+                    val sz = DeviceInfo.screenSize(this@RemoteService)
+                    val ok = rootActive() && RootShell.swipeAsync(
+                        px(x1, sz.x), px(y1, sz.y), px(x2, sz.x), px(y2, sz.y), ms)
+                    Diag.log("control", "手势 通道=${if (ok) "Root异步(兼容)" else "无障碍单笔(兼容)"} " +
+                        "坐标=$x1,$y1->$x2,$y2 时长=${ms}ms")
+                    if (ok) done(Res(true, "$okMsg（已发送）", CH_ROOT))
+                    else gesture10000(x1, y1, x2, y2, ms, easeIn) { gok ->
+                        done(if (gok) Res(true, okMsg, CH_A11Y)
+                             else Res(false, "手势执行失败（被系统取消）", CH_A11Y))
                     }
                     return
                 }
@@ -680,8 +699,51 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
             when (action) {
                 "tap" -> {
                     val (x, y) = needXY() ?: return
-                    if (rootTap(x, y)) done(Res(true, "已点击", CH_ROOT))
+                    if (prefs.gameCompat || rootActive()) {
+                        // Root-first async path (same as compat real-time):
+                        // ack on dispatch, not after the swipe lands.
+                        val sz = DeviceInfo.screenSize(this@RemoteService)
+                        val ms = if (prefs.gameCompat) 70 + (SystemClock.uptimeMillis() % 61).toInt() else 60
+                        val ok = rootActive() &&
+                            RootShell.tapAsync(px(x, sz.x), px(y, sz.y), ms)
+                        Diag.log("control", "点击 通道=${if (ok) "Root异步(兼容)" else "无障碍单笔(兼容)"} 坐标=$x,$y 时长=${ms}ms")
+                        if (ok) done(Res(true, "已点击（已发送）", CH_ROOT))
+                        else gestureAck(x, y, x, y, ms, false, "已点击")
+                    } else if (rootTap(x, y)) done(Res(true, "已点击", CH_ROOT))
                     else gestureAck(x, y, x, y, 80, false, "已点击")
+                }
+                "tapMany" -> {
+                    // Quick multi-tap for card selection: all points in one
+                    // command, spaced server-side, acked on dispatch so the
+                    // agent does not wait a full input-process round trip
+                    // per card.
+                    val pts = parsePoints(o.optJSONArray("points"))
+                    if (pts == null || pts.size !in 1..64) {
+                        done(Res(false, "tapMany 需要 points 数组（1..64 个点）", CH_SYS)); return
+                    }
+                    val gap = o.optInt("intervalMs", 60).coerceIn(0, 2000)
+                    val ms = o.optInt("ms", 80).coerceIn(30, 1000)
+                    val clamped = pts.map { clampCompat(it.first) to clampCompat(it.second) }
+                    val sz = DeviceInfo.screenSize(this@RemoteService)
+                    val ok = rootActive() && RootShell.tapManyAsync(
+                        clamped.map { px(it.first, sz.x) to px(it.second, sz.y) }, ms, gap)
+                    Diag.log("control", "连点 ${clamped.size}点 间隔=${gap}ms 通道=" +
+                        if (ok) "Root异步序列" else "无障碍队列")
+                    if (ok) done(Res(true, "已发送 ${clamped.size} 次点击", CH_ROOT))
+                    else {
+                        // No root: queue single strokes back to back.
+                        fun step(i: Int) {
+                            if (i >= clamped.size) {
+                                done(Res(true, "已点击 ${clamped.size} 次", CH_A11Y)); return
+                            }
+                            val (x, y) = clamped[i]
+                            gesture10000(x, y, x, y, ms, easeIn = false) {
+                                if (gap > 0) main.postDelayed({ step(i + 1) }, gap.toLong())
+                                else step(i + 1)
+                            }
+                        }
+                        step(0)
+                    }
                 }
                 "long" -> {
                     val (x, y) = needXY() ?: return
@@ -882,6 +944,36 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                         done(Res(false, "全分辨率截图需要 Android 11+", CH_SYS)); return
                     }
                     requestFull(c) { ok, m -> done(Res(ok, m, CH_A11Y)) }
+                }
+                "rootShot" -> {
+                    // Root screencap: full-res static frame for reading card
+                    // faces, in parallel with the video stream (does not
+                    // touch the encoder). Fixed template, app-owned path.
+                    if (!rootActive()) {
+                        done(Res(false, "Root 增强未开启，无法用 Root 截图", CH_SYS)); return
+                    }
+                    bg.post {
+                        try {
+                            val dir = getExternalFilesDir(null)
+                                ?: throw IllegalStateException("无外部文件目录")
+                            val f = java.io.File(dir, "vit_root_shot.png")
+                            val path = f.absolutePath
+                            require(path.matches(Regex("[A-Za-z0-9_./-]+"))) { "bad path" }
+                            val (code, _) = RootShell.exec("screencap -p $path; chmod 644 $path", 15000)
+                            val bmp = if (code == 0 && f.length() > 0)
+                                android.graphics.BitmapFactory.decodeFile(path) else null
+                            if (bmp == null) {
+                                done(Res(false, "Root 截图失败（screencap 无输出）", CH_ROOT))
+                            } else {
+                                c.sendBin(jpeg(bmp, 92, 2))
+                                Diag.log("capture", "Root 高清截图 ${bmp.width}x${bmp.height}")
+                                bmp.recycle()
+                                done(Res(true, "已收到 Root 高清截图", CH_ROOT))
+                            }
+                        } catch (e: Exception) {
+                            done(Res(false, "Root 截图失败：${e.message ?: e.javaClass.simpleName}", CH_ROOT))
+                        }
+                    }
                 }
                 "audio" -> {
                     val on = o.optBoolean("on", false)
@@ -2199,25 +2291,55 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     private var cDownX = -1; private var cDownY = -1
     private var cLastX = -1; private var cLastY = -1
     private var cDownAt = 0L
+    private var cFired = false
+    private var cGen = 0
+
+    /** Dispatch one compat tap/drag without waiting for it to land. */
+    private fun compatFire(sx: Int, sy: Int, x: Int, y: Int, ms: Int, why: String) {
+        val sz = DeviceInfo.screenSize(this)
+        val lag = SystemClock.uptimeMillis() - cDownAt
+        if (rootActive()) {
+            val ok = RootShell.swipeAsync(px(sx, sz.x), px(sy, sz.y), px(x, sz.x), px(y, sz.y), ms)
+            Diag.log("control", "实时触摸(兼容) $why 坐标=$sx,$sy->$x,$y 时长=${ms}ms 通道=Root异步 " +
+                "按下到发出=${lag}ms 排队=${if (ok) "成功" else "失败"}")
+            if (ok) return
+        }
+        Diag.log("control", "实时触摸(兼容) $why 坐标=$sx,$sy->$x,$y 时长=${ms}ms 通道=无障碍单笔 按下到发出=${lag}ms")
+        gesture10000(sx, sy, x, y, ms, easeIn = false) {}
+    }
 
     private fun touchCompat(kind: Int, x0: Int, y0: Int) {
         val x = clampCompat(x0); val y = clampCompat(y0)
         when (kind) {
-            0 -> { cDownX = x; cDownY = y; cLastX = x; cLastY = y; cDownAt = SystemClock.uptimeMillis() }
+            0 -> {
+                cDownX = x; cDownY = y; cLastX = x; cLastY = y
+                cDownAt = SystemClock.uptimeMillis(); cFired = false
+                val gen = ++cGen
+                // Speculative tap: a press that has barely moved after 40 ms
+                // is a tap (card selection), so fire it NOW instead of
+                // waiting for release + replay — that wait was the lag that
+                // made quick plays land a beat late. A real drag moves past
+                // the threshold inside 40 ms and cancels this; its replay
+                // still happens on release as one root swipe.
+                main.postDelayed({
+                    if (gen == cGen && cDownX >= 0 && !cFired &&
+                        hypot((cLastX - cDownX).toFloat(), (cLastY - cDownY).toFloat()) < 120) {
+                        cFired = true
+                        val ms = 70 + (SystemClock.uptimeMillis() % 61).toInt()
+                        compatFire(cDownX, cDownY, cDownX, cDownY, ms, "预判点击")
+                    }
+                }, 40)
+            }
             1 -> if (cDownX >= 0) { cLastX = x; cLastY = y }
             2 -> {
                 if (cDownX < 0) return
-                val sx = cDownX; val sy = cDownY; cDownX = -1
+                val sx = cDownX; val sy = cDownY; cDownX = -1; cGen++
+                if (cFired) return // speculative tap already landed
                 val held = (SystemClock.uptimeMillis() - cDownAt).toInt()
                 val dist = hypot((x - sx).toFloat(), (y - sy).toFloat())
                 val ms = if (dist < 120) (70 + (SystemClock.uptimeMillis() % 61).toInt()).coerceAtLeast(minOf(held, 400))
                          else held.coerceIn(90, 3000)
-                Diag.log("control", "实时触摸(兼容) 坐标=$sx,$sy->$x,$y 时长=${ms}ms 通道=" +
-                    if (rootActive()) "Root" else "无障碍单笔")
-                bg.post {
-                    if (!rootSwipe(sx, sy, x, y, ms))
-                        gesture10000(sx, sy, x, y, ms, easeIn = false) {}
-                }
+                compatFire(sx, sy, x, y, ms, if (dist < 120) "快速点击" else "拖拽回放")
             }
         }
     }

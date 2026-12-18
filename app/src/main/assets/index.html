@@ -315,6 +315,15 @@ button.confirming{background:var(--error)!important;color:#fff!important}
     <button id="btn-agent-tap" data-testid="btn-agent-tap" aria-label="按坐标点击">点击</button>
     <button id="btn-agent-long" data-testid="btn-agent-long" aria-label="按坐标长按">长按</button>
    </div>
+   <div class="row">
+    <label>多点连点 <input id="agent-points" data-testid="agent-points" type="text" placeholder="如 30,80 40,80 50,80（百分比）" aria-label="多点连点坐标列表"></label>
+    <label>间隔ms <input id="agent-gap" data-testid="agent-gap" type="number" min="0" max="2000" value="60" aria-label="连点间隔毫秒"></label>
+    <button id="btn-agent-tap-many" data-testid="btn-agent-tap-many" aria-label="连续点击多点">连续点击</button>
+   </div>
+   <div class="row">
+    <label><input id="calib-toggle" data-testid="calib-toggle" type="checkbox" aria-label="触控校准模式"> 触控校准（点画面只显示落点标记与坐标，不发送）</label>
+   </div>
+   <p class="plain" id="last-click" data-testid="last-click" aria-live="polite">最近落点：无</p>
    <div class="row" role="group" aria-label="滑动方向">
     <button id="btn-swipe-up" data-testid="btn-swipe-up" aria-label="向上滑">向上滑</button>
     <button id="btn-swipe-down" data-testid="btn-swipe-down" aria-label="向下滑">向下滑</button>
@@ -467,7 +476,7 @@ function updateMainStatus(){$('main-status').textContent=$('stt').textContent+' 
    服务端回 {"t":"ack","id":..,"ok":bool,"m":"中文","ch":"无障碍|Root|系统","data":{}}。
    sendCmd 永远 resolve 一个 ack 对象（失败 ok=false），不 reject、不排队。 */
 let cmdSeq=0;const pending=new Map();
-const ACT_CN={tap:'点击',long:'长按',drag:'拖拽',swipe:'滑动',pinch:'双指缩放',global:'系统键',volume:'音量',power:'电源',wake:'唤醒',text:'发送文本',backspace:'退格',enter:'回车',key:'按键',combo:'组合键',ui:'读取界面',find:'查找文字',tapText:'按文字点击',waitText:'等待文字',scrollText:'滚动查找',clipGet:'读取剪贴板',clipSet:'写入剪贴板',shot:'截图',audio:'音频开关',cursor:'悬浮光标开关',keyframe:'请求关键帧',openUpload:'打开上传文件',diag:'诊断日志',info:'刷新状态',wait:'等待',dragPath:'路径拖拽',multiTouch:'多指触控',hold:'按住',streamSet:'画质设置',gameCompat:'游戏兼容开关'};
+const ACT_CN={tap:'点击',tapMany:'连点',rootShot:'Root高清截图',long:'长按',drag:'拖拽',swipe:'滑动',pinch:'双指缩放',global:'系统键',volume:'音量',power:'电源',wake:'唤醒',text:'发送文本',backspace:'退格',enter:'回车',key:'按键',combo:'组合键',ui:'读取界面',find:'查找文字',tapText:'按文字点击',waitText:'等待文字',scrollText:'滚动查找',clipGet:'读取剪贴板',clipSet:'写入剪贴板',shot:'截图',audio:'音频开关',cursor:'悬浮光标开关',keyframe:'请求关键帧',openUpload:'打开上传文件',diag:'诊断日志',info:'刷新状态',wait:'等待',dragPath:'路径拖拽',multiTouch:'多指触控',hold:'按住',streamSet:'画质设置',gameCompat:'游戏兼容开关'};
 function showAck(ack,action){
  lastAck=ack;
  const name=ACT_CN[action]||action||'指令';
@@ -490,7 +499,7 @@ function sendCmd(action,params){
  for(const k in params)if(k!='_timeoutMs'&&params[k]!==undefined)body[k]=params[k];
  return new Promise(resolve=>{
   const to=setTimeout(()=>{if(pending.delete(id))resolve(failAck(id,action,'指令超时，手机未回应'))},timeout);
-  pending.set(id,{action,resolve,to});
+  pending.set(id,{action,resolve,to,t0:performance.now()});
   try{ws.send('J:'+JSON.stringify(body))}
   catch(e){clearTimeout(to);pending.delete(id);resolve(failAck(id,action,'发送失败：'+e.message))}
  });
@@ -498,7 +507,11 @@ function sendCmd(action,params){
 function onAck(m){
  const p=pending.get(m.id);
  const ack={t:'ack',id:m.id,ok:!!m.ok,m:m.m||'',ch:m.ch||'',data:m.data||{}};
- if(p){pending.delete(m.id);clearTimeout(p.to);showAck(ack,p.action);p.resolve(ack)}
+ if(p){pending.delete(m.id);clearTimeout(p.to);
+  ack.ms=Math.round(performance.now()-(p.t0||performance.now())); // 发出到 ack 往返
+  showAck(ack,p.action);
+  $('last-ack').textContent+=`，往返 ${ack.ms} ms`;
+  p.resolve(ack)}
  else showAck(ack,'');
 }
 function failAllPending(m){
@@ -892,7 +905,7 @@ function setSt(on){
 
 /* ================= Quality ================= */
 const Q={low:[480,1000,60],med:[720,2500,60],high:[1080,5000,60]};
-const GAME_PRESETS={smooth:[480,800,60],balanced:[720,1800,60],quality:[1080,4000,60]}; // [宽,码率kbps,帧率]，复用 V 通道
+const GAME_PRESETS={smooth:[540,1100,60],balanced:[720,1800,60],quality:[1080,4000,60]}; // [短边,码率kbps,帧率]，复用 V 通道；横屏短边=高，540 即约 1170x540，看清牌面又不卡
 function stream(){
  if(streamCustom&&!document.hidden){
   if(streamPaused){streamPaused=false;sendStreamSet(streamCustom,'回到前台恢复自定义画质')}
@@ -974,6 +987,10 @@ function markClick(pctPos){
  m.style.left=pctPos[0]+'%';m.style.top=pctPos[1]+'%';m.style.display='block';
  m.classList.remove('ripple');void m.offsetWidth;m.classList.add('ripple');
  clearTimeout(m._h);m._h=setTimeout(()=>m.style.display='none',3000);
+ // 落点读数：画面点击、坐标点击、校准共用同一换算，标记在哪坐标就是哪
+ const lc=$('last-click');
+ if(lc)lc.textContent=`最近落点：X ${pctPos[0].toFixed(1)}%，Y ${pctPos[1].toFixed(1)}%`+
+  (info.w?`（手机像素约 ${Math.round(pctPos[0]/100*info.w)}, ${Math.round(pctPos[1]/100*info.h)}）`:'');
 }
 function updateHover(e,pctPos){
  hoverPct=pctPos;
@@ -1056,6 +1073,9 @@ scr.addEventListener('pointerdown',e=>{
  if(e.button==1){e.preventDefault();doMiddleAction(pctPos);return}
  if(e.button!=0)return;
  e.preventDefault();scr.focus();
+ if($('calib-toggle')&&$('calib-toggle').checked){ // 校准：只标记读数，不发送触摸
+  setCursor(pctPos[0],pctPos[1]);markClick(pctPos);
+  snack(`校准落点 X ${pctPos[0].toFixed(1)}%，Y ${pctPos[1].toFixed(1)}%（未发送）`);return}
  if(pickingIndex>=0){fillPickedCoord(pctPos);return}
  if(gameMode&&$('game-edge-guard').checked&&
     (pctPos[0]<2||pctPos[0]>98||pctPos[1]<2||pctPos[1]>98)){
@@ -1470,6 +1490,12 @@ function setCursor(x,y){cursorX=clampPct(x);cursorY=clampPct(y);
 $('agent-x').addEventListener('change',()=>setCursor(+$('agent-x').value,cursorY));
 $('agent-y').addEventListener('change',()=>setCursor(cursorX,+$('agent-y').value));
 $('btn-agent-tap').addEventListener('click',()=>vitRemote.tap(+$('agent-x').value,+$('agent-y').value));
+$('btn-agent-tap-many').addEventListener('click',()=>{
+ const pts=$('agent-points').value.trim().split(/[\s;]+/).filter(Boolean)
+  .map(t=>t.split(',').map(Number)).filter(a=>a.length>=2&&a.every(Number.isFinite));
+ if(!pts.length){snack('多点坐标格式：30,80 40,80 50,80');return}
+ vitRemote.tapMany(pts,{intervalMs:+$('agent-gap').value||60});
+});
 $('btn-agent-long').addEventListener('click',()=>vitRemote.longPress(+$('agent-x').value,+$('agent-y').value));
 $('btn-swipe-up').addEventListener('click',()=>vitRemote.swipe('up'));
 $('btn-swipe-down').addEventListener('click',()=>vitRemote.swipe('down'));
@@ -2111,14 +2137,25 @@ window.vitRemote={
   screen:{width:info.w||0,height:info.h||0,on:info.screenOn==null?null:!!info.screenOn,
    locked:info.locked==null?null:!!info.locked,orientation:info.orientation||''},
   foreground:info.foreground||'',quality:q,capture:info.capture||'',
-  rootOn:!!info.rootOn,rootAvail:!!info.rootAvail,strongPin:!!info.strongPin,audioOn,cursorOn,
+  rootOn:!!info.rootOn,rootAvail:!!info.rootAvail,inputChannel:info.inputChannel||'',strongPin:!!info.strongPin,audioOn,cursorOn,
   clients:info.clients||0,model:info.model||'',android:info.android||'',sdk:info.sdk||0,
   battery:info.battery,charging:!!info.charging,encodeMs:info.encMs||0,
   fps:lastFps,kbps:lastKbps,latencyMs:lastLatency,
   ver:info.ver||'',updateAvailable:!!info.updateAvailable,latestVersion:info.latestVersion||'',
   idleMin:info.idleMin,autoOffMin:info.autoOffMin,wakeOnConnect:!!info.wakeOnConnect,keepScreenOn:!!info.keepScreenOn,
   lastError,lastAck,cursor:{x:Math.round(cursorX),y:Math.round(cursorY),on:cursorOn},game:keymapState(),stream:{custom:streamCustom,actual:info.actW?{width:info.actW,height:info.actH,fps:info.actFps,kbps:info.actKbps}:null,set:{width:info.setW||0,height:info.setH||0,fps:info.setFps||0,kbps:info.setKbps||0}}}),
- tap:(x,y)=>{setCursor(x,y);return sendCmd('tap',{x:pct(x),y:pct(y)})},
+ tap:(x,y)=>{setCursor(x,y);markClick([clampPct(x),clampPct(y)]);return sendCmd('tap',{x:pct(x),y:pct(y)})},
+ tapMany:(points,opts)=>{
+  // 快速选牌：多点一条指令，服务端按间隔连点，ack 在发出时返回，
+  // 不用逐点等往返。points=[[x,y],...] 百分比，opts={intervalMs,ms}
+  if(!Array.isArray(points)||!points.length)
+   return Promise.resolve(failAck(++cmdSeq,'tapMany','tapMany 需要 points 数组 [[x,y],...]（百分比）'));
+  const pts=points.map(pt=>Array.isArray(pt)?[pct(pt[0]),pct(pt[1])]:[pct(pt&&pt.x),pct(pt&&pt.y)]);
+  const last=points[points.length-1];
+  markClick([clampPct(Array.isArray(last)?last[0]:last.x),clampPct(Array.isArray(last)?last[1]:last.y)]);
+  return sendCmd('tapMany',{points:pts,intervalMs:(opts&&opts.intervalMs)!=null?opts.intervalMs:60,
+   ms:(opts&&opts.ms)||80});
+ },
  longPress:(x,y,ms)=>{setCursor(x,y);return sendCmd('long',{x:pct(x),y:pct(y),ms:ms||600})},
  drag:(x1,y1,x2,y2,ms)=>sendCmd('drag',{x1:pct(x1),y1:pct(y1),x2:pct(x2),y2:pct(y2),ms:ms||400}),
  swipe:(a,b,c,d,ms)=>{
@@ -2156,6 +2193,12 @@ window.vitRemote={
  scrollUntilText:async(s,max)=>{const ack=await sendCmd('scrollText',{s:String(s),max:max||10});
   showUiResult('滚动查找「'+s+'」',ack);return ack},
  screenshot:()=>doScreenshot(),
+ screenshotHd:async()=>{ // Root 高清静态帧（认牌面用），与视频流并行
+  const t0=Date.now();const ack=await sendCmd('rootShot');
+  if(lastShot&&lastShot.at>=t0-100)return lastShot.dataURL;
+  if(!ack.ok)throw new Error(ack.m||'Root 截图失败');
+  if(lastShot)return lastShot.dataURL;
+  throw new Error('Root 截图成功但未收到图片数据')},
  clipboardGet:()=>clipGet(),
  clipboardSet:s=>clipSet(String(s==null?'':s)),
  wake:()=>sendCmd('wake'),
@@ -2164,30 +2207,44 @@ window.vitRemote={
  refreshLog:()=>refreshLog(),
  keyframe:()=>sendCmd('keyframe'),
  send:(action,params)=>sendCmd(action,params), // 原始指令，坐标 0..10000
- batch:async actions=>{
-  const out=[];
-  for(const item of(actions||[])){
-   if(!item||!item.a){out.push({t:'ack',id:0,ok:false,m:'batch 步骤缺少 a 动作名',ch:'',data:{}});continue}
+ batch:async(actions,opts)=>{
+  // opts.pipeline=true：不等每步 ack 就发下一步（间隔 opts.intervalMs，
+  // 默认 0），ack 仍逐个收集返回；适合快速出牌。默认顺序等 ack。
+  const pipeline=!!(opts&&opts.pipeline),gap=(opts&&opts.intervalMs)||0;
+  const runOne=async item=>{
+   if(!item||!item.a)return{t:'ack',id:0,ok:false,m:'batch 步骤缺少 a 动作名',ch:'',data:{}};
    if(item.a=='wait'||item.a=='delay'){
     await new Promise(r=>setTimeout(r,Math.min(60000,item.ms||500)));
-    out.push({t:'ack',id:0,ok:true,m:'已等待 '+(item.ms||500)+' ms',ch:'',data:{}});continue;
+    return{t:'ack',id:0,ok:true,m:'已等待 '+(item.ms||500)+' ms',ch:'',data:{}};
    }
    const alias={longPress:'long',typeText:'text',findText:'find',waitForText:'waitText',scrollUntilText:'scrollText'};
    const a=alias[item.a]||item.a;
    const params={};
    for(const k in item)if(k!='a')params[k]=item[k];
    if(a=='text'&&params.s==null&&params.text!=null){params.s=params.text;delete params.text}
-   if(a=='dragPath'){out.push(await vitRemote.dragPath(item.points,item.ms));continue}
-   if(a=='multiTouch'){out.push(await vitRemote.multiTouch(item.fingers));continue}
-   if(a=='hold'){out.push(await vitRemote.hold(item.x,item.y,item.ms));continue}
-   if(a=='keymapState'){out.push({t:'ack',id:0,ok:true,m:'键盘映射状态',ch:'',data:keymapState()});continue}
-   if(a=='cursor'){out.push(await vitRemote.cursor(item.show));continue}
+   if(a=='dragPath')return vitRemote.dragPath(item.points,item.ms);
+   if(a=='multiTouch')return vitRemote.multiTouch(item.fingers);
+   if(a=='tapMany')return vitRemote.tapMany(item.points,{intervalMs:item.intervalMs,ms:item.ms});
+   if(a=='hold')return vitRemote.hold(item.x,item.y,item.ms);
+   if(a=='keymapState')return{t:'ack',id:0,ok:true,m:'键盘映射状态',ch:'',data:keymapState()};
+   if(a=='cursor')return vitRemote.cursor(item.show);
    if(['tap','long','drag','swipe','pinch'].includes(a))
     for(const k of['x','y','x1','y1','x2','y2'])if(params[k]!=null)params[k]=pct(params[k]); // batch 坐标也是百分比
-   if(a=='swipe'&&typeof item.dir=='string'){out.push(await vitRemote.swipe(item.dir,item.ms));continue}
-   out.push(await sendCmd(a,params)); // 顺序执行，失败不中断，逐个返回 ack
+   if(a=='swipe'&&typeof item.dir=='string')return vitRemote.swipe(item.dir,item.ms);
+   return sendCmd(a,params); // 失败不中断，逐个返回 ack
+  };
+  const list=actions||[];
+  if(!pipeline){
+   const out=[];
+   for(const item of list)out.push(await runOne(item));
+   return out;
   }
-  return out;
+  const jobs=[];
+  for(const item of list){
+   jobs.push(runOne(item));
+   if(gap>0)await new Promise(r=>setTimeout(r,gap));
+  }
+  return Promise.all(jobs);
  },
 };
 setCursor(50,50);

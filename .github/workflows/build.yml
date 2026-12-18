@@ -71,10 +71,10 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           cp "$APK" "vitRemote-$VERSION.apk"
           cat > release-notes.md <<'NOTES'
-          - 新增游戏模式：虚拟摇杆与按键布局，横屏适配
-          - 新增多点拖拽、多指触控与可调时长长按
-          - 新增键盘映射：按键触发点击、拖拽与组合操作
-          - 新增精准辅助与防误触，慢拖跟手更稳
+          - 修复横屏画面被压小、触控点错：编码几何跟随方向，预设按短边
+          - Root 优先输入：常驻 su 异步派发，点击不等抬起，快速出牌
+          - 新增多点连点、流水批量动作与触控校准落点读数
+          - 新增 Root 高清截图，认牌面与视频流并行
           NOTES
           gh release create "$GITHUB_REF_NAME" "vitRemote-$VERSION.apk" \
             --title "vitRemote $GITHUB_REF_NAME" \

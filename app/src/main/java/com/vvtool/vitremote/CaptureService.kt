@@ -313,8 +313,15 @@ class CaptureService : Service() {
         var newSurface: Surface? = null
         try {
             val sz = DeviceInfo.screenSize(this)
-            val srcW = if (capturedW > 0) capturedW else sz.x
-            val srcH = if (capturedH > 0) capturedH else sz.y
+            // capturedW/H come from onCapturedContentResize, which does not
+            // fire for whole-screen rotation: after rotating to landscape it
+            // still says portrait, and the encoder stayed portrait with the
+            // game letterboxed small in the middle (taps looked wrong).
+            // Trust it only while its orientation matches the panel's.
+            val capOk = capturedW > 0 && capturedH > 0 &&
+                (capturedW > capturedH) == (sz.x > sz.y)
+            val srcW = if (capOk) capturedW else sz.x
+            val srcH = if (capOk) capturedH else sz.y
             // Fit the panel ratio into the requested box (16-aligned); with
             // the aspect lock off the box is the exact encoder size. The
             // width-only default path sizes exactly as before.

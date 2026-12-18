@@ -59,11 +59,18 @@ object StreamMath {
             }
             return Size(align16(w), align16(h))
         }
-        // Width-only is the old preset path: size it exactly as v1.0.2 did
-        // (align the width, derive the height from the aligned width).
+        // Width-only is the preset path: boxW is the SHORT edge, so a
+        // 480 preset means 480x1040 portrait and 1040x480 landscape.
+        // (Before v1.1.3 landscape got 480x208: the game was squeezed
+        // into a tiny strip and taps landed on the wrong cards.)
+        // Portrait sizing is unchanged from v1.0.2.
         if (boxW > 0 && boxH == 0) {
-            val w = align16(minOf(boxW, srcW))
-            return Size(w, align16((srcH.toLong() * w / srcW).toInt()))
+            if (srcW <= srcH) {
+                val w = align16(minOf(boxW, srcW))
+                return Size(w, align16((srcH.toLong() * w / srcW).toInt()))
+            }
+            val h = align16(minOf(boxW, srcH))
+            return Size(alignNearest(srcW.toDouble() * h / srcH, srcW), h)
         }
         if (boxH > 0 && boxW == 0) {
             val h = align16(minOf(boxH, srcH))
