@@ -576,7 +576,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
 
     /** Game-compat coordinate clamp: keep taps off the edge gesture zones. */
     private fun clampCompat(v: Int) =
-        if (prefs.gameCompat) v.coerceIn(150, 9850) else v.coerceIn(0, 10000)
+        if (prefs.gameCompat) v.coerceIn(30, 9970) else v.coerceIn(0, 10000) // 0.3% edge guard only: 1.5% shifted landscape taps up to 42px onto neighbour cards
 
     private fun rootTap(x: Int, y: Int): Boolean {
         if (!rootActive()) return false
