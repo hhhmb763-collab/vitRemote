@@ -418,6 +418,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                 "aspectLock" to prefs.aspectLock,
                 "cursorOn" to prefs.showCursor,
                 "gameCompat" to prefs.gameCompat,
+                "sendevent" to prefs.useSendevent,
                 "cursorSize" to prefs.cursorSize,
                 "cursorColor" to prefs.cursorColor,
                 "actW" to (cs?.actW ?: 0),
@@ -1005,6 +1006,13 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                     done(Res(true, if (on) "游戏兼容已开启：点击走Root单笔输入，停用控件树与悬浮光标" else "游戏兼容已关闭", CH_SYS),
                         JSONObject().put("gameCompat", prefs.gameCompat).put("rootAvail", RootShell.available))
                     server?.clients?.forEach { if (it !== c) it.send(info(it)) }
+                }
+                "sendevent" -> {
+                    val on = if (o.has("on")) o.optBoolean("on", prefs.useSendevent) else prefs.useSendevent
+                    prefs.useSendevent = on
+                    Diag.log("control", "sendevent直写触摸通道" + if (on) "已开启（event6 原始坐标=像素×16）" else "已关闭（用input命令）")
+                    done(Res(true, if (on) "sendevent通道已开启" else "sendevent通道已关闭", CH_SYS),
+                        JSONObject().put("sendevent", prefs.useSendevent))
                 }
                 "cursor" -> {
                     val show = if (o.has("show")) o.optBoolean("show", prefs.showCursor)
@@ -2299,7 +2307,11 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         val sz = DeviceInfo.screenSize(this)
         val lag = SystemClock.uptimeMillis() - cDownAt
         if (rootActive()) {
-            val ok = RootShell.swipeAsync(px(sx, sz.x), px(sy, sz.y), px(x, sz.x), px(y, sz.y), ms)
+            val rot = (getSystemService(WINDOW_SERVICE) as android.view.WindowManager)
+                .defaultDisplay.rotation
+            val ok = if (prefs.useSendevent)
+                RootShell.sendeventSwipeAsync(px(sx, sz.x), px(sy, sz.y), px(x, sz.x), px(y, sz.y), ms, sz.x, sz.y, rot)
+            else RootShell.swipeAsync(px(sx, sz.x), px(sy, sz.y), px(x, sz.x), px(y, sz.y), ms)
             Diag.log("control", "实时触摸(兼容) $why 坐标=$sx,$sy->$x,$y 时长=${ms}ms 通道=Root异步 " +
                 "按下到发出=${lag}ms 排队=${if (ok) "成功" else "失败"}")
             if (ok) return

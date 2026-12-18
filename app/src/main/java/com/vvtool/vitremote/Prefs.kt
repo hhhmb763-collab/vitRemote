@@ -109,6 +109,12 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("game_compat", false)
         set(v) = sp.edit().putBoolean("game_compat", v).apply()
 
+    /** sendevent direct touch node channel (default off; Ace5 touchpanel
+     *  event6 raw = pixel*16). Falls back to input command on failure. */
+    var useSendevent: Boolean
+        get() = sp.getBoolean("use_sendevent", false)
+        set(v) = sp.edit().putBoolean("use_sendevent", v).apply()
+
     var showCursor: Boolean
         get() = sp.getBoolean("show_cursor", false)
         set(v) = sp.edit().putBoolean("show_cursor", v).apply()

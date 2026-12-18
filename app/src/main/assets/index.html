@@ -260,6 +260,7 @@ button.confirming{background:var(--error)!important;color:#fff!important}
    <p class="plain" id="game-mode" data-testid="game-mode" aria-live="polite">游戏模式：关 · 键盘映射：关（普通打字转发开）</p>
    <div class="row">
     <button id="btn-game-mode" data-testid="btn-game-mode" aria-label="开启或关闭游戏模式" aria-pressed="false">开启游戏模式</button>
+    <button id="btn-sendevent" data-testid="btn-sendevent" aria-label="开启或关闭sendevent直写触摸通道" aria-pressed="false">sendevent通道：关</button>
     <button id="btn-game-compat" data-testid="btn-game-compat" aria-label="开启或关闭游戏兼容模式" aria-pressed="false">游戏兼容：关</button>
     <button id="btn-fullscreen" data-testid="btn-fullscreen" aria-label="全屏显示手机画面">全屏</button>
     <label>缩放 <select id="fit-mode" data-testid="fit-mode" aria-label="画面缩放适配">
@@ -1821,6 +1822,8 @@ function setGameMode(on){
 }
 $('btn-game-mode').addEventListener('click',()=>setGameMode(!gameMode));
 function setCompatUI(on){gameCompat=!!on;$('btn-game-compat').textContent='游戏兼容：'+(gameCompat?'开':'关');$('btn-game-compat').setAttribute('aria-pressed',gameCompat)}
+let sendeventOn=false;
+$('btn-sendevent').addEventListener('click',async()=>{const ack=await sendCmd('sendevent',{on:!sendeventOn});if(ack&&ack.ok){sendeventOn=!!(ack.data&&ack.data.sendevent);$('btn-sendevent').textContent='sendevent通道：'+(sendeventOn?'开':'关');$('btn-sendevent').setAttribute('aria-pressed',sendeventOn)}snack(ack?ack.m:'无回应')});
 $('btn-game-compat').addEventListener('click',async()=>{const ack=await sendCmd('gameCompat',{on:!gameCompat});if(ack&&ack.ok)setCompatUI(ack.data&&ack.data.gameCompat);snack(ack?ack.m:'无回应')});
 $('game-preset').value=gamePreset;
 $('game-preset').addEventListener('change',e=>{
@@ -2270,6 +2273,7 @@ window.vitRemote={
  clipboardSet:s=>clipSet(String(s==null?'':s)),
  wake:()=>sendCmd('wake'),
  cursor:show=>requestCursorShow(show===undefined?!cursorOn:show), // Promise ack，ack.data.cursorOn 为手机端状态
+ sendevent:async on=>{const ack=await sendCmd('sendevent',{on:!!on});return ack},
  gameCompat:async on=>{const ack=await sendCmd('gameCompat',{on:on===undefined?!gameCompat:!!on});if(ack&&ack.ok)setCompatUI(ack.data&&ack.data.gameCompat);return ack},
  refreshLog:()=>refreshLog(),
  keyframe:()=>sendCmd('keyframe'),

@@ -177,6 +177,42 @@ object RootShell {
         return execAsync(seq)
     }
 
+    /**
+     * Direct touch-node injection (Ace5: /dev/input/event6 touchpanel,
+     * ABS_MT raw max 20224x44480 = pixel*16 on 1264x2780). Display pixel
+     * coords are rotated back to physical portrait raw coords here.
+     * Fixed template, validated numbers only. Async like swipeAsync.
+     */
+    fun sendeventSwipeAsync(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int,
+                            dispW: Int, dispH: Int, rotation: Int): Boolean {
+        fun raw(x: Int, y: Int): Pair<Int, Int> {
+            val (px, py) = when (rotation) {
+                1 -> y to (dispW - x)          // landscape CW: dispW=2780,dispH=1264
+                3 -> (dispH - y) to x          // landscape CCW
+                2 -> (dispW - x) to (dispH - y)
+                else -> x to y
+            }
+            return (px.coerceIn(0, 1263) * 16) to (py.coerceIn(0, 2779) * 16)
+        }
+        val (ax, ay) = raw(x1, y1); val (bx, by) = raw(x2, y2)
+        val d = ms.coerceIn(1, 5000)
+        val dev = "/dev/input/event6"
+        fun ev(t: Int, c: Int, v: Int) = "sendevent $dev $t $c $v"
+        val steps = 8
+        val moves = (1..steps).joinToString("; ") { i ->
+            val mx = ax + (bx - ax) * i / steps; val my = ay + (by - ay) * i / steps
+            ev(3, 53, mx) + "; " + ev(3, 54, my) + "; " + ev(0, 0, 0)
+        }
+        val cmd = listOf(
+            ev(3, 47, 0), ev(3, 57, 0), ev(1, 330, 1),
+            ev(3, 53, ax), ev(3, 54, ay), ev(3, 58, 80), ev(3, 48, 12), ev(0, 0, 0),
+            "sleep ${d / 1000}.${(d % 1000).toString().padStart(3, '0')}",
+            moves,
+            ev(3, 57, -1), ev(1, 330, 0), ev(0, 0, 0)
+        ).joinToString("; ")
+        return execAsync(cmd)
+    }
+
     fun tap(x: Int, y: Int): Boolean =
         run("input tap ${x.coerceIn(0, 10000)} ${y.coerceIn(0, 10000)}")
 
