@@ -852,8 +852,15 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         // Accessibility node actions cover the common editing combos without root
         val n = focusedInput()
         if (n != null && n.isEditable && norm.size == 2 && norm[0] in setOf("ctrl", "control")) {
+            if (norm[1] == "a") {
+                // No ACTION_SELECT_ALL constant: select the whole text instead
+                val len = currentText(n).length
+                if (setSelection(n, 0, len)) {
+                    typedSelStart = 0; typedSelEnd = len
+                    return Res(true, "已全选", CH_A11Y)
+                }
+            }
             val act = when (norm[1]) {
-                "a" -> AccessibilityNodeInfo.ACTION_SELECT_ALL
                 "c" -> AccessibilityNodeInfo.ACTION_COPY
                 "x" -> AccessibilityNodeInfo.ACTION_CUT
                 "v" -> AccessibilityNodeInfo.ACTION_PASTE
