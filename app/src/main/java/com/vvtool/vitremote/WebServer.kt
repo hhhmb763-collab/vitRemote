@@ -34,6 +34,7 @@ class WebServer(
     }.toByteArray()
 
     val clients = CopyOnWriteArrayList<Client>()
+    @Volatile private var pinFailures = 0
     private val servers = ArrayList<ServerSocket>()
 
     /** http on [port]; https on port+1 (secure context => WebCodecs, lowest latency). */
@@ -89,7 +90,7 @@ class WebServer(
             if (path == "/ws" && key != null) {
                 val k = query.split('&').firstOrNull { it.startsWith("k=") }?.substring(2)
                 if (k != pin) {
-                    Diag.log("client", "PIN 不正确，拒绝连接 ${s.inetAddress?.hostAddress}")
+                    Diag.log("client", "PIN 校验失败 第 ${++pinFailures} 次 来源=${s.inetAddress?.hostAddress}")
                     respond(out, "401 Unauthorized", "text/plain; charset=utf-8", "PIN 不正确".toByteArray())
                     return s.close()
                 }

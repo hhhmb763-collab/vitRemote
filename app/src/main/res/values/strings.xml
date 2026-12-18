@@ -49,4 +49,8 @@
     <string name="diag_copied">Log copied</string>
     <string name="notif_channel">Screen streaming</string>
     <string name="notif_ready">Screen streaming ready</string>
+    <string name="diag_export">Export / share log</string>
+    <string name="diag_clear">Clear log</string>
+    <string name="diag_cleared">Log cleared</string>
+    <string name="diag_export_failed">Log export failed</string>
 </resources>

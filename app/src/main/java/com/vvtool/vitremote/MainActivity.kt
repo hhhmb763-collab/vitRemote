@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
+        Diag.init(this)
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, ins ->
             val b = ins.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -116,6 +117,11 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<MaterialButton>(R.id.btnDiag).setOnClickListener { showDiag() }
         findViewById<MaterialButton>(R.id.btnDiagCopy).setOnClickListener { copyDiag() }
+        findViewById<MaterialButton>(R.id.btnDiagExport).setOnClickListener { exportDiag() }
+        findViewById<MaterialButton>(R.id.btnDiagClear).setOnClickListener {
+            Diag.clear(); Diag.log("service", "诊断日志已清空")
+            Toast.makeText(this, R.string.diag_cleared, Toast.LENGTH_SHORT).show()
+        }
 
         Diag.log("app", "界面打开 Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT} " +
             "本地网络=${localNetworkOk()} 无障碍=${a11yEnabled()} 电池无限制=${batteryOk()} " +
@@ -148,6 +154,25 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(R.string.diag_copy) { _, _ -> copyDiag() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun exportDiag() {
+        try {
+            val dir = java.io.File(cacheDir, "diag").apply { mkdirs() }
+            val f = java.io.File(dir, "vitRemote-diag.txt")
+            f.writeText(diagText())
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "vitRemote 诊断日志")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, getString(R.string.diag_export)))
+        } catch (e: Throwable) {
+            Diag.logError("error", "导出诊断日志失败", e)
+            Toast.makeText(this, R.string.diag_export_failed, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun copyDiag() {

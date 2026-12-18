@@ -78,6 +78,7 @@ class CaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Diag.init(this)
         try { startForegroundCompat() } catch (e: Throwable) {
             Diag.logError("capture", "前台服务启动失败", e)
         }
@@ -201,10 +202,10 @@ class CaptureService : Service() {
                     curKey = key
                     return
                 } catch (e: Throwable) {
-                    Diag.logError("capture", "动态调整码率失败，改走重建编码器", e)
+                    Diag.logError("encoder", "动态调整码率失败，改走重建编码器", e)
                 }
             }
-            Diag.log("capture", "配置编码器 ${tw}x$th ${kbps}kbps ${fps}fps 源=${srcW}x$srcH 虚拟屏已存在=${display != null}")
+            Diag.log("encoder", "配置编码器 ${tw}x$th ${kbps}kbps ${fps}fps 源=${srcW}x$srcH 虚拟屏已存在=${display != null}")
             val c = createEncoder(tw, th); newCodec = c
             val s = c.createInputSurface(); newSurface = s
             val oldCodec = codec; val oldSurface = surface
@@ -289,13 +290,13 @@ class CaptureService : Service() {
             }
 
             override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
-                Diag.logError("capture", "编码器 onError", e)
+                Diag.logError("encoder", "编码器 onError", e)
                 h.post {
                     if (codec !== this@CaptureService.codec) return@post
                     stopCodec()
                     if (codecRetries < 2) {
                         codecRetries++
-                        Diag.log("capture", "编码器错误后第 $codecRetries 次重试（复用虚拟屏）")
+                        Diag.log("encoder", "编码器错误后第 $codecRetries 次重试（复用虚拟屏）")
                         h.postDelayed({ reconfigure() }, 500)
                     } else {
                         failVideo("编码器连续出错，停止重试", null)
@@ -306,7 +307,7 @@ class CaptureService : Service() {
         try {
             c.configure(fmt(true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         } catch (e: Throwable) {
-            Diag.logError("capture", "编码器 Baseline 配置失败，尝试默认配置", e)
+            Diag.logError("encoder", "编码器 Baseline 配置失败，尝试默认配置", e)
             try {
                 c.reset()
                 c.configure(fmt(false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -332,7 +333,7 @@ class CaptureService : Service() {
         System.arraycopy(csd, 0, msg, 5, csd.size)
         config = msg
         codecRetries = 0
-        Diag.log("capture", "编码器配置就绪 ${w}x$hh")
+        Diag.log("encoder", "编码器配置就绪 ${w}x$hh")
         RemoteService.instance?.onVideoOk()
         RemoteService.instance?.broadcastConfig(msg)
     }

@@ -58,6 +58,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     val clientCount get() = server?.clients?.size ?: 0
 
     override fun onServiceConnected() {
+        Diag.init(this)
         instance = this
         prefs = Prefs(this)
         Diag.log("service", "无障碍服务已连接，Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT}")
@@ -81,7 +82,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     fun applyConfig(attempt: Int = 0) {
         main.removeCallbacksAndMessages(null)
         stopServer()
-        if (!prefs.enabled) return
+        if (!prefs.enabled) { Diag.log("server", "网页服务器开关已关，不启动"); return }
         try {
             val html = assets.open("index.html").use { it.readBytes() }
             server = WebServer(prefs.port, prefs.pin, html, this).also { it.start() }
@@ -97,6 +98,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     }
 
     private fun stopServer() {
+        if (server != null) Diag.log("server", "网页服务器已停止")
         server?.stop()
         server = null
     }
@@ -174,7 +176,8 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                 'g' -> c.send(DeviceInfo.toJson(mapOf("t" to "diag", "m" to Diag.recent(80))))
             }
         } catch (e: Exception) {
-            err(c, e.message ?: e.toString())
+            Diag.logError("control", "网页控制指令异常 类型=${msg.firstOrNull()}", e)
+            err(c, "操作失败：" + (e.message ?: e.javaClass.simpleName))
         }
     }
 

@@ -49,4 +49,8 @@
     <string name="diag_copied">日志已复制</string>
     <string name="notif_channel">屏幕投屏</string>
     <string name="notif_ready">屏幕投屏已就绪</string>
+    <string name="diag_export">导出/分享日志</string>
+    <string name="diag_clear">清空日志</string>
+    <string name="diag_cleared">日志已清空</string>
+    <string name="diag_export_failed">日志导出失败</string>
 </resources>
