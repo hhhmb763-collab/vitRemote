@@ -74,7 +74,7 @@ class CaptureService : Service() {
         /** Highest frame rate any AVC encoder claims for this size, 0 = unknown. */
         fun maxFpsFor(w: Int, h: Int): Int =
             avcCaps().mapNotNull {
-                try { it.getSupportedFrameRatesFor(w, h)?.upper } catch (_: Throwable) { null }
+                try { it.getSupportedFrameRatesFor(w, h)?.upper?.toInt() } catch (_: Throwable) { null }
             }.maxOrNull() ?: 0
 
         /** True if some AVC encoder supports this size (unknown = assume yes). */
@@ -470,8 +470,8 @@ class CaptureService : Service() {
         try {
             val vc = c.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
             if (vc != null) {
-                try { effFps = minOf(effFps, vc.getSupportedFrameRatesFor(w, hh).upper) } catch (_: Throwable) {}
-                try { effFps = minOf(effFps, vc.supportedFrameRates.upper) } catch (_: Throwable) {}
+                try { effFps = minOf(effFps, vc.getSupportedFrameRatesFor(w, hh).upper.toInt()) } catch (_: Throwable) {}
+                try { effFps = minOf(effFps, vc.supportedFrameRates.upper.toInt()) } catch (_: Throwable) {}
                 try {
                     effKbps = effKbps.coerceIn(vc.bitrateRange.lower / 1000, vc.bitrateRange.upper / 1000)
                     actKbpsMax = vc.bitrateRange.upper / 1000

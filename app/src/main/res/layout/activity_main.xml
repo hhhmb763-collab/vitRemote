@@ -586,7 +586,7 @@
                     android:value="60"
                     android:valueFrom="10"
                     android:valueTo="120"
-                    app:stepSize="1" />
+ />
 
                 <TextView
                     android:layout_width="match_parent"
