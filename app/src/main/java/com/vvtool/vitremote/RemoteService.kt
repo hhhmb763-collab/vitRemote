@@ -92,7 +92,8 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
             val html = assets.open("index.html").use { it.readBytes() }
             server = WebServer(prefs.port, prefs.pin, html, this).also { it.start() }
             lastError = null
-            Diag.log("server", "网页服务器已启动 端口=${prefs.port} 地址=${Prefs.localIps().joinToString(",")}")
+            Diag.log("server", "网页服务器已启动 端口=${prefs.port} 地址=${Prefs.localIps().joinToString(",")} " +
+                "PIN模式=${if (prefs.strongPin) "增强16位" else "6位数字"}")
         } catch (e: Exception) {
             server = null
             lastError = "端口 ${prefs.port} 打开失败（可能被占用）：${e.message}"

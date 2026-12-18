@@ -9,7 +9,9 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPOutputStream
 
 /**
@@ -33,9 +35,29 @@ class WebServer(
         GZIPOutputStream(bo).use { it.write(indexHtml) }
     }.toByteArray()
 
+    /** Authenticated clients only: unauthenticated sockets never reach this list,
+     *  so they receive no video, device info or diagnostic log. */
     val clients = CopyOnWriteArrayList<Client>()
-    @Volatile private var pinFailures = 0
+    private val pendingAuth = AtomicInteger(0)
     private val servers = ArrayList<ServerSocket>()
+
+    companion object {
+        private const val MAX_AUTHED_CLIENTS = 3
+        private const val MAX_PENDING_AUTH = 8
+        private const val AUTH_TIMEOUT_MS = 10_000
+        private const val MAX_FAILURES = 5
+        private const val BASE_LOCK_MS = 60_000L
+        private const val MAX_LOCK_MS = 30 * 60_000L
+
+        // Per-source failure/lock state. Static so restarting the server
+        // (config change, PIN change) does not reset an attacker's lockout.
+        private class FailState {
+            var failures = 0
+            var lockLevel = 0
+            var lockedUntil = 0L
+        }
+        private val failStates = ConcurrentHashMap<String, FailState>()
+    }
 
     /** http on [port]; https on port+1 (secure context => WebCodecs, lowest latency). */
     fun start() {
@@ -88,12 +110,12 @@ class WebServer(
             val key = headers["sec-websocket-key"]
 
             if (path == "/ws" && key != null) {
-                val k = query.split('&').firstOrNull { it.startsWith("k=") }?.substring(2)
-                if (k != pin) {
-                    Diag.log("client", "PIN 校验失败 第 ${++pinFailures} 次 来源=${s.inetAddress?.hostAddress}")
-                    respond(out, "401 Unauthorized", "text/plain; charset=utf-8", "PIN 不正确".toByteArray())
-                    return s.close()
-                }
+                // Source identity for rate limiting. Behind a Cloudflare tunnel every
+                // socket arrives from 127.0.0.1, so prefer the tunnel's client-IP
+                // headers when present; direct LAN connections use the socket IP.
+                val source = headers["cf-connecting-ip"]?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: headers["x-forwarded-for"]?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: s.inetAddress?.hostAddress ?: "?"
                 val accept = Base64.encodeToString(
                     MessageDigest.getInstance("SHA-1")
                         .digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray()),
@@ -104,20 +126,39 @@ class WebServer(
                         "Sec-WebSocket-Accept: $accept\r\n\r\n").toByteArray()
                 )
                 out.flush()
-                // Heartbeat: the page pings every few seconds; silence means it is gone
-                s.soTimeout = 60000
-                val c = Client(s, out)
-                clients.add(c)
-                listener.onOpen(c)
+                val c = Client(s, out, source)
+                // Old cached pages put the PIN in the URL query; that is no longer
+                // accepted (it leaks into tunnel/proxy logs and browser history).
+                if (query.split('&').any { it.startsWith("k=") }) {
+                    Diag.log("client", "旧版网页尝试用 URL 里的 PIN 连接，已拒绝 来源=$source")
+                    c.send("{\"t\":\"err\",\"m\":\"网页版本已更新，请刷新页面后重新输入 PIN\"}")
+                    return s.close()
+                }
+                if (pendingAuth.incrementAndGet() > MAX_PENDING_AUTH) {
+                    pendingAuth.decrementAndGet()
+                    Diag.log("client", "待认证连接过多，已拒绝 来源=$source")
+                    c.send(authFailJson("连接过多，请稍后再试", 0))
+                    return s.close()
+                }
+                // The PIN arrives as the first WebSocket message ("auth:<pin>"),
+                // never in the URL. Until it checks out the socket gets nothing.
+                s.soTimeout = AUTH_TIMEOUT_MS
                 var reason = "连接结束"
-                try { reason = wsLoop(c, inp) } catch (e: Exception) {
+                try {
+                    reason = wsLoop(c, inp)
+                } catch (e: Exception) {
                     reason = when (e) {
-                        is java.net.SocketTimeoutException -> "心跳超时（60 秒无数据）"
+                        is java.net.SocketTimeoutException ->
+                            if (c.authenticated) "心跳超时（60 秒无数据）" else "认证超时（10 秒内未通过 PIN 校验）"
                         is EOFException -> "对方关闭连接"
                         else -> "${e.javaClass.simpleName}: ${e.message}"
                     }
                 } finally {
-                    clients.remove(c); c.close(); listener.onClose(c, reason)
+                    if (!c.authenticated) pendingAuth.decrementAndGet()
+                    val wasAuthed = clients.remove(c)
+                    c.close()
+                    if (wasAuthed) listener.onClose(c, reason)
+                    else Diag.log("client", "未认证连接结束 来源=$source 原因=$reason")
                 }
             } else if (path == "/" || path == "/index.html") {
                 val gz = headers["accept-encoding"]?.contains("gzip") == true
@@ -171,16 +212,90 @@ class WebServer(
                 len = 0; for (i in 0 until 8) len = (len shl 8) or (hdr[i].toLong() and 0xFF)
             }
             if (len > 1_000_000) return "消息过大"
+            if (!c.authenticated && len > 256) return "认证消息过长"
             if (masked) readFully(inp, mask, 4)
             val data = ByteArray(len.toInt())
             readFully(inp, data, data.size)
             if (masked) for (i in data.indices) data[i] = (data[i].toInt() xor mask[i and 3].toInt()).toByte()
             when (op) {
-                0x1 -> listener.onText(c, String(data, Charsets.UTF_8))
+                0x1 -> {
+                    val msg = String(data, Charsets.UTF_8)
+                    if (c.authenticated) {
+                        listener.onText(c, msg)
+                    } else {
+                        // First message must be the PIN; anything else is dropped
+                        // by closing, so unauthenticated sockets can neither
+                        // control the phone nor receive screen/log data.
+                        val fail = checkAuth(c, msg)
+                        if (fail != null) return fail
+                    }
+                }
                 0x8 -> { c.sendFrame(0x8, ByteArray(0)); return "网页主动关闭" }
                 0x9 -> c.sendFrame(0xA, data)
+                else -> if (!c.authenticated) return "未认证连接发送了非文本消息"
             }
         }
+    }
+
+    private fun authFailJson(message: String, retryAfterSec: Long): String =
+        "{\"t\":\"auth\",\"ok\":false,\"m\":\"$message\",\"retry\":$retryAfterSec}"
+
+    /**
+     * Verify the first message ("auth:<pin>"). Returns null on success (client
+     * promoted to the authenticated list), or the close reason on failure.
+     * The PIN itself is never logged.
+     */
+    private fun checkAuth(c: Client, msg: String): String? {
+        val now = System.currentTimeMillis()
+        val state = failStates.computeIfAbsent(c.addr) { FailState() }
+        synchronized(state) {
+            if (now < state.lockedUntil) {
+                val remainSec = (state.lockedUntil - now + 999) / 1000
+                Diag.log("client", "PIN 校验被锁定拒绝 来源=${c.addr} 剩余=${remainSec}秒")
+                c.send(authFailJson("尝试次数过多，已锁定，请 $remainSec 秒后再试", remainSec))
+                return "PIN 锁定中拒绝"
+            }
+        }
+        val given = if (msg.startsWith("auth:")) msg.substring(5) else ""
+        val ok = given.isNotEmpty() && MessageDigest.isEqual(
+            Prefs.normalizePin(given).toByteArray(Charsets.UTF_8),
+            Prefs.normalizePin(pin).toByteArray(Charsets.UTF_8)
+        )
+        if (!ok) {
+            var lockSec = 0L
+            var count = 0
+            synchronized(state) {
+                count = ++state.failures
+                if (count >= MAX_FAILURES) {
+                    val lockMs = minOf(BASE_LOCK_MS shl minOf(state.lockLevel, 10), MAX_LOCK_MS)
+                    state.lockLevel++
+                    state.failures = 0
+                    state.lockedUntil = now + lockMs
+                    lockSec = lockMs / 1000
+                }
+            }
+            Diag.log("client", "PIN 校验失败 第 $count 次 来源=${c.addr}" +
+                if (lockSec > 0) " 已锁定 $lockSec 秒" else "")
+            c.send(authFailJson(
+                if (lockSec > 0) "PIN 不正确，尝试次数过多，已锁定 $lockSec 秒" else "PIN 不正确",
+                lockSec
+            ))
+            return "PIN 校验失败"
+        }
+        if (clients.size >= MAX_AUTHED_CLIENTS) {
+            Diag.log("client", "已认证连接已满（$MAX_AUTHED_CLIENTS 个），拒绝新连接 来源=${c.addr}")
+            c.send(authFailJson("连接数已满（最多 $MAX_AUTHED_CLIENTS 个），请先断开其他设备", 0))
+            return "连接数已满"
+        }
+        synchronized(state) { state.failures = 0; state.lockLevel = 0; state.lockedUntil = 0 }
+        c.authenticated = true
+        pendingAuth.decrementAndGet()
+        clients.add(c)
+        // Heartbeat: the page pings every few seconds; silence means it is gone
+        try { c.setTimeout(60000) } catch (_: Exception) {}
+        c.send("{\"t\":\"auth\",\"ok\":true}")
+        listener.onOpen(c)
+        return null
     }
 
     private fun readFully(inp: InputStream, b: ByteArray, n: Int) {
@@ -192,12 +307,14 @@ class WebServer(
         }
     }
 
-    class Client(private val socket: Socket, private val out: OutputStream) {
+    class Client(private val socket: Socket, private val out: OutputStream, val addr: String) {
+        @Volatile var authenticated = false
         @Volatile var liveWidth = 0          // requested stream width, 0 = not watching
         @Volatile var kbps = 2000
         @Volatile var fps = 30
         @Volatile var lastFrameCrc = 0L
-        val addr: String = socket.inetAddress?.hostAddress ?: "?"
+
+        fun setTimeout(ms: Int) { socket.soTimeout = ms }
 
         // ---- Video: frames go through a small queue sent by a dedicated thread, so a slow
         // viewer never blocks the encoder. When the queue backs up, P-frames are dropped

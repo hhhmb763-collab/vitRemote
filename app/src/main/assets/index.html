@@ -49,7 +49,11 @@ button:hover::after{opacity:.08}button:active::after,button.held::after{opacity:
 #login{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9}
 .dialog{background:var(--s2);border-radius:28px;padding:24px;width:min(320px,90vw);text-align:center}
 .dialog h2{font-size:22px;font-weight:400;margin:10px 0 18px}
-.dialog input{width:100%;height:52px;border:1px solid var(--outline);border-radius:12px;background:none;color:inherit;font:inherit;font-size:22px;letter-spacing:.4em;text-align:center;outline:0}
+.dialog input{width:100%;height:52px;border:1px solid var(--outline);border-radius:12px;background:none;color:inherit;font:inherit;font-size:18px;letter-spacing:.12em;text-align:center;outline:0}
+.pinrow{display:flex;gap:8px;align-items:center}
+.pinrow input{flex:1;min-width:0}
+.pinrow button{height:52px;padding:0 14px;border-radius:12px;background:var(--pc);color:var(--on-pc);font-weight:500;white-space:nowrap}
+.pinhint{color:var(--var);font-size:12px;margin:8px 0 0}
 .dialog input:focus{border:2px solid var(--primary)}
 #lerr{color:var(--error);font-size:12px;min-height:18px;margin:6px 0}
 .filled{background:var(--primary);color:var(--on-primary);height:40px;border-radius:20px;padding:0 24px;font-weight:500;width:100%}
@@ -73,7 +77,11 @@ button:hover::after{opacity:.08}button:active::after,button.held::after{opacity:
 <div id="login"><div class="dialog">
  <svg class="ic" style="color:var(--primary);width:32px;height:32px" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
  <h2><label for="pin">输入 PIN 码</label></h2>
- <input id="pin" data-testid="pin-input" type="password" inputmode="numeric" maxlength="6" autofocus aria-label="PIN 码">
+ <div class="pinrow">
+  <input id="pin" data-testid="pin-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32" autofocus aria-label="PIN 码" placeholder="6 位数字或 16 位增强 PIN">
+  <button type="button" id="btn-pin-toggle" data-testid="btn-pin-toggle" aria-label="显示或隐藏 PIN">显示</button>
+ </div>
+ <p class="pinhint">增强 PIN 可带连字符粘贴，不区分大小写</p>
  <div id="lerr" aria-live="polite"></div>
  <button class="filled" id="btn-connect" data-testid="btn-connect" aria-label="连接手机" onclick="login()">连接</button>
 </div></div>
@@ -259,36 +267,60 @@ function onJpeg(d){
 }
 
 /* ================= Connection ================= */
-function login(){const p=$('pin').value.trim();if(!p)return;localStorage.pin=p;retry=0;$('lerr').textContent='';connect()}
+// PIN is kept only in sessionStorage (gone when the tab closes), never in
+// localStorage and never in the WebSocket URL: it is sent as the first
+// message after connecting ("auth:<pin>") and the server replies t=auth.
+try{localStorage.removeItem('pin')}catch(e){}
+let authed=false,authFailed=false;
+function login(){const p=$('pin').value.trim();if(!p)return;
+ try{sessionStorage.pin=p}catch(e){}
+ retry=0;authFailed=false;$('lerr').textContent='';connect()}
 $('pin').addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Enter')login()});
+$('btn-pin-toggle').addEventListener('click',()=>{const i=$('pin');
+ i.type=i.type=='password'?'text':'password';
+ $('btn-pin-toggle').textContent=i.type=='password'?'显示':'隐藏';i.focus()});
 let connGen=0,lastMsg=0;
 function connect(){
- const pin=localStorage.pin;if(!pin){setStatus('未连接');return}
+ let pin='';try{pin=sessionStorage.pin||''}catch(e){}
+ if(!pin){setStatus('未连接');$('login').style.display='flex';return}
  setStatus('连接中');
- const gen=++connGen;
+ const gen=++connGen;authed=false;
  try{ws&&ws.close()}catch(e){}
- ws=new WebSocket(`${location.protocol=='https:'?'wss':'ws'}://${location.host}/ws?k=${encodeURIComponent(pin)}`);
- ws.binaryType='arraybuffer';let opened=false;
- ws.onopen=()=>{if(gen!=connGen)return;opened=true;retry=0;lastMsg=Date.now();send('g');
-  $('login').style.display='none';$('lerr').textContent='';setSt(1);sent='';stream();
-  clearInterval(timer);timer=setInterval(()=>{
-   if(gen!=connGen)return;
-   if(Date.now()-lastMsg>15000){snack('连接无响应，正在重连…');try{ws.close()}catch(e){}return}
-   send('p');if(!document.hidden)send('i')},4000)};
- ws.onclose=()=>{if(gen!=connGen)return;setSt(0);clearInterval(timer);
+ ws=new WebSocket(`${location.protocol=='https:'?'wss':'ws'}://${location.host}/ws`);
+ ws.binaryType='arraybuffer';
+ ws.onopen=()=>{if(gen!=connGen)return;lastMsg=Date.now();send('auth:'+pin)};
+ ws.onclose=()=>{if(gen!=connGen)return;const wasAuthed=authed;authed=false;setSt(0);clearInterval(timer);
+  if(authFailed){setStatus('未连接');$('login').style.display='flex';return} // wrong PIN: wait for the user, do not hammer
   const delay=Math.min(10000,600*Math.pow(2,Math.min(retry,4)));retry++;
   $('phTxt').textContent=`连接已断开，${Math.round(delay/100)/10} 秒后自动重连…`;
-  if(!opened&&retry>=3){$('login').style.display='flex';
-   $('lerr').textContent='PIN 不正确或连不上手机，仍在自动重试；确认 PIN 后可重新输入'}
+  if(!wasAuthed&&retry>=3){$('login').style.display='flex';
+   $('lerr').textContent='连不上手机，仍在自动重试；确认地址和 PIN 后可重新输入'}
   setTimeout(()=>{if(gen==connGen)connect()},delay)};
  ws.onerror=()=>{try{ws.close()}catch(e){}};
  ws.onmessage=e=>{lastMsg=Date.now();
   if(typeof e.data!='string'){
+   if(!authed)return;
    const d=new Uint8Array(e.data);
    if(d[0]==4)onFrame(d);else if(d[0]==3)onConfig(d);else if(d[0]==1)onJpeg(d);else if(d[0]==2)download(new Blob([d.subarray(1)],{type:'image/jpeg'}),'jpg');
    return}
   const m=JSON.parse(e.data);
-  if(m.t=='info')showInfo(m);
+  if(m.t=='auth'){
+   if(m.ok){authed=true;authFailed=false;retry=0;
+    $('login').style.display='none';$('lerr').textContent='';setSt(1);sent='';send('g');stream();
+    clearInterval(timer);timer=setInterval(()=>{
+     if(gen!=connGen)return;
+     if(Date.now()-lastMsg>15000){snack('连接无响应，正在重连…');try{ws.close()}catch(e){}return}
+     send('p');if(!document.hidden)send('i')},4000)}
+   else{authFailed=true;$('login').style.display='flex';
+    $('lerr').textContent=m.m||'PIN 不正确';
+    if(m.retry>0){let left=m.retry;const btn=$('btn-connect');btn.disabled=true;
+     const tick=setInterval(()=>{left--;
+      if(left<=0){clearInterval(tick);btn.disabled=false;$('lerr').textContent='可以重新输入 PIN 了'}
+      else $('lerr').textContent=`尝试次数过多，已锁定，请 ${left} 秒后再试`},1000)}
+    try{ws.close()}catch(e){}}
+  }
+  else if(!authed)return;
+  else if(m.t=='info')showInfo(m);
   else if(m.t=='diag')$('diag-log').textContent=m.m;
   else if(m.t=='err'){$('last-error').textContent='最近错误：'+m.m;snack(m.m)}
   else if(m.t=='ok')snack(m.m)};
@@ -406,7 +438,7 @@ function setCursor(x,y){cursorX=Math.min(100,Math.max(0,x));cursorY=Math.min(100
  $('agent-x').value=Math.round(cursorX);$('agent-y').value=Math.round(cursorY)}
 const pct=v=>Math.round(Math.min(100,Math.max(0,+v||0))*100);
 window.vitRemote={
- state:()=>({connected:!!(ws&&ws.readyState==1),status:$('stt').textContent,
+ state:()=>({connected:authed&&!!(ws&&ws.readyState==1),status:$('stt').textContent,
   screen:{width:info.w||0,height:info.h||0},quality:q,capture:info.capture||'',
   clients:info.clients||0,model:info.model||'',android:info.android||'',
   battery:info.battery,encodeMs:info.encMs||0,cursor:{x:Math.round(cursorX),y:Math.round(cursorY)}}),
@@ -439,7 +471,7 @@ scr.addEventListener('keydown',e=>{
  if(used){e.preventDefault();e.stopPropagation()}});
 scr.addEventListener('pointerdown',e=>{const p=pos(e);setCursor(p[0]/100,p[1]/100)});
 setCursor(50,50);
-if(localStorage.pin)connect();else setStatus('未连接');
+try{if(sessionStorage.pin){$('pin').value=sessionStorage.pin;connect()}else setStatus('未连接')}catch(e){setStatus('未连接')}
 </script>
 </body>
 </html>

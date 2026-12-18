@@ -13,6 +13,11 @@
     <string name="section_server">Server</string>
     <string name="server_web">Web server</string>
     <string name="server_port">Port</string>
+    <string name="server_strong_pin">Strong PIN</string>
+    <string name="strong_pin_on">16 chars</string>
+    <string name="strong_pin_off">6 digits</string>
+    <string name="strong_pin_hint">Off: 6-digit PIN, handy on your LAN. On: 16-character PIN (letters + digits), shown grouped; hyphens can be omitted and case does not matter when typing. Always turn this on for tunnel/public access. Tap the PIN above to copy it.</string>
+    <string name="public_access_hint">For tunnel/public access, turn on the strong PIN and only keep the web server on while you need it.</string>
     <string name="section_device">Device</string>
     <string name="status_inactive">Accessibility needed</string>
     <string name="status_server_off">Server off</string>

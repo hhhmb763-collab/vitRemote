@@ -13,6 +13,11 @@
     <string name="section_server">服务器</string>
     <string name="server_web">网页服务器</string>
     <string name="server_port">端口</string>
+    <string name="server_strong_pin">增强 PIN</string>
+    <string name="strong_pin_on">16 位</string>
+    <string name="strong_pin_off">6 位数字</string>
+    <string name="strong_pin_hint">关：6 位数字 PIN，内网方便。开：16 位字母数字混合 PIN，分组显示，输入时连字符可省略、不区分大小写。通过隧道/公网访问务必开启。点按上方 PIN 可复制。</string>
+    <string name="public_access_hint">通过隧道/公网访问时请开启增强 PIN，并只在需要时开启网页服务器。</string>
     <string name="section_device">设备</string>
     <string name="status_inactive">需要开启无障碍</string>
     <string name="status_server_off">服务器已关</string>

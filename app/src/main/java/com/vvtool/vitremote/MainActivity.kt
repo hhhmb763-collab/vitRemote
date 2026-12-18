@@ -101,6 +101,22 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<MaterialButton>(R.id.btnPin).setOnClickListener { prefs.newPin(); restart() }
 
+        // Strong PIN for tunnel/public access; simple 6-digit PIN stays for LAN.
+        // Both are stored separately, switching modes keeps each mode's PIN.
+        val swStrongPin = findViewById<MaterialSwitch>(R.id.swStrongPin)
+        swStrongPin.isChecked = prefs.strongPin
+        swStrongPin.setOnCheckedChangeListener { _, on ->
+            prefs.strongPin = on
+            Diag.log("perm", "增强 PIN " + if (on) "已开（16 位）" else "已关（6 位数字）")
+            restart()
+        }
+
+        findViewById<TextView>(R.id.pin).setOnClickListener {
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                .setPrimaryClip(ClipData.newPlainText("pin", prefs.displayPin))
+            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show()
+        }
+
         findViewById<TextView>(R.id.url).setOnClickListener {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
                 .setPrimaryClip(ClipData.newPlainText("url", urls().firstOrNull() ?: ""))
@@ -201,9 +217,10 @@ class MainActivity : AppCompatActivity() {
             val f = java.io.File(dir, "vitRemote-diag.txt")
             var text = diagText()
             text += if (prefs.rootEnabled) {
-                val pin = prefs.pin
+                val pins = prefs.allPins + prefs.displayPin
                 val logcat = RootShell.logcatTail(packageName)
-                    .lines().filter { pin.isEmpty() || !it.contains(pin) }.joinToString("\n")
+                    .lines().filter { line -> pins.none { it.isNotEmpty() && line.contains(it) } }
+                    .joinToString("\n")
                 "\n\n===== logcat（root 读取，本包名/崩溃相关）=====\n" + logcat
             } else "\n\n===== logcat =====\n（Root 增强未开启，未读取）"
             f.writeText(text)
@@ -307,7 +324,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<TextView>(R.id.url).text = urls().joinToString("\n").ifEmpty { getString(R.string.no_network) }
-        findViewById<TextView>(R.id.pin).text = prefs.pin
+        findViewById<TextView>(R.id.pin).apply {
+            text = prefs.displayPin
+            // 16 grouped characters need a smaller size than the 6-digit PIN
+            textSize = if (prefs.strongPin) 20f else 36f
+            letterSpacing = if (prefs.strongPin) 0.04f else 0.15f
+        }
+        findViewById<TextView>(R.id.strongPinState).text =
+            getString(if (prefs.strongPin) R.string.strong_pin_on else R.string.strong_pin_off)
+        val swStrongPin = findViewById<MaterialSwitch>(R.id.swStrongPin)
+        if (swStrongPin.isChecked != prefs.strongPin) swStrongPin.isChecked = prefs.strongPin
 
         btnA11y.text = getString(if (a11y) R.string.perm_on else R.string.perm_enable)
         btnA11y.isEnabled = !a11y

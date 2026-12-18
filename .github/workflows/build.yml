@@ -71,11 +71,11 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           cp "$APK" "vitRemote-$VERSION.apk"
           cat > release-notes.md <<'NOTES'
-          - 适配 Android 17：本地网络权限，修复授权后断开（虚拟屏复用+防崩+截图回退）
-          - App 与网页全简体中文，网页自动重连、中文输入
-          - 网页智能体控制面板与 JS API，可读状态和诊断日志
-          - 可选 Root 增强：一键授权免弹窗、输入更稳
-          - 包名独立可与原版共存
+          - 新增增强 PIN 开关：16 位字母数字混合，分组显示，公网访问务必开启
+          - PIN 改为连接后认证，不再出现在网址里
+          - PIN 失败限速锁定，最多 3 个设备同时连接
+          - 网页长 PIN 输入、显示/隐藏、锁定倒计时提示
+          - 内网仍可用 6 位数字 PIN，两种 PIN 分别保存
           NOTES
           gh release create "$GITHUB_REF_NAME" "vitRemote-$VERSION.apk" \
             --title "vitRemote $GITHUB_REF_NAME" \
