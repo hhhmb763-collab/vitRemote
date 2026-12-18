@@ -28,7 +28,7 @@ body.landscape #main-status,body.immersive #main-status{position:fixed;left:10px
 body.landscape .panel{display:none}
 body.landscape.panel-open .panel,body.immersive.panel-open .panel{display:flex;position:fixed;top:0;right:0;bottom:0;z-index:9;width:min(350px,94vw);background:var(--bg);box-shadow:-4px 0 24px rgba(0,0,0,.3);padding:56px 14px 20px}
 body.immersive .panel{display:none}
-body.fit-width #scr{width:100%}
+body.fit-width #scr{width:100%;max-height:100dvh}
 body.landscape.fit-width #scr,body.immersive.fit-width #scr{width:100vw}
 body.fit-height #scr{width:min(100%,calc((100dvh - 64px)*var(--ar)))}
 body.landscape.fit-height #scr,body.immersive.fit-height #scr{width:min(100vw,calc(100dvh*var(--ar)))}
@@ -122,6 +122,8 @@ button:disabled{opacity:.45;cursor:default}
 
 #game-overlay{position:absolute;pointer-events:none;z-index:3;overflow:hidden}
 #game-grid{position:absolute;inset:0;display:none;background-image:linear-gradient(to right,rgba(255,82,82,.55) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,82,82,.55) 1px,transparent 1px);background-size:10% 10%}
+#calib-grid{position:absolute;inset:0;display:none;pointer-events:none;z-index:4;background-image:linear-gradient(to right,rgba(255,235,59,.7) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,235,59,.7) 1px,transparent 1px);background-size:25% 25%}
+#calib-grid::after{content:'校准九宫格：点任意交点看读数';position:absolute;left:50%;top:6px;transform:translateX(-50%);color:#ffeb3b;background:rgba(0,0,0,.6);font-size:12px;padding:2px 8px;border-radius:6px;white-space:nowrap}
 #game-grid .gl{position:absolute;font-size:10px;line-height:12px;color:#fff;background:rgba(0,0,0,.55);padding:0 3px;border-radius:3px;transform:translate(-50%,0)}
 #game-crosshair{position:absolute;inset:0;display:none}
 #game-crosshair::before{content:"";position:absolute;top:0;bottom:0;left:var(--cx,50%);width:1px;background:rgba(255,82,82,.9)}
@@ -167,7 +169,7 @@ button.confirming{background:var(--error)!important;color:#fff!important}
 <main class="app" aria-label="vitRemote 手机远程控制">
  <div class="phone">
   <div class="col">
-   <div id="scr" data-testid="phone-screen" tabindex="0" role="img" aria-label="手机画面，未连接。直接敲键盘发送到手机，Esc 返回，Alt 加方向键移动光标"><video id="vid" muted playsinline></video><canvas id="cv"></canvas><img id="img" alt="手机画面"><div id="cursor" style="left:50%;top:50%"></div><div id="game-overlay" data-testid="game-overlay" aria-hidden="true"><div id="game-grid" data-testid="game-grid"></div><div id="game-crosshair" data-testid="game-crosshair"><span id="game-crosshair-label"></span></div><div id="game-pick-marker" data-testid="game-pick-marker">拾起</div><div id="game-click-marker" data-testid="game-click-marker"></div><canvas id="game-magnifier" data-testid="game-magnifier" width="180" height="180"></canvas><div id="game-hud" data-testid="game-hud">— fps · — ms</div></div><div id="ph"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span id="phTxt">正在连接…</span></div><div id="screen-off" data-testid="screen-off"><span>手机已熄屏，可点唤醒</span><button id="btn-wake-overlay" data-testid="btn-wake-overlay" aria-label="唤醒手机屏幕">唤醒</button></div></div>
+   <div id="scr" data-testid="phone-screen" tabindex="0" role="img" aria-label="手机画面，未连接。直接敲键盘发送到手机，Esc 返回，Alt 加方向键移动光标"><video id="vid" muted playsinline></video><canvas id="cv"></canvas><img id="img" alt="手机画面"><div id="cursor" style="left:50%;top:50%"></div><div id="game-overlay" data-testid="game-overlay" aria-hidden="true"><div id="game-grid" data-testid="game-grid"></div><div id="game-crosshair" data-testid="game-crosshair"><span id="game-crosshair-label"></span></div><div id="game-pick-marker" data-testid="game-pick-marker">拾起</div><div id="game-click-marker" data-testid="game-click-marker"></div><canvas id="game-magnifier" data-testid="game-magnifier" width="180" height="180"></canvas><div id="game-hud" data-testid="game-hud">— fps · — ms</div></div><div id="calib-grid" data-testid="calib-grid"></div><div id="ph"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span id="phTxt">正在连接…</span></div><div id="screen-off" data-testid="screen-off"><span>手机已熄屏，可点唤醒</span><button id="btn-wake-overlay" data-testid="btn-wake-overlay" aria-label="唤醒手机屏幕">唤醒</button></div></div>
    <nav class="nav" aria-label="系统导航">
     <button class="ib" id="btn-back" data-testid="btn-back" aria-label="返回" title="返回（Esc）">◀ 返回</button>
     <button class="ib" id="btn-home" data-testid="btn-home" aria-label="主页" title="主页">○ 主页</button>
@@ -336,6 +338,12 @@ button.confirming{background:var(--error)!important;color:#fff!important}
    <div class="row">
     <label><input id="calib-toggle" data-testid="calib-toggle" type="checkbox" aria-label="触控校准模式"> 触控校准（点画面只显示落点标记与坐标，不发送）</label>
    </div>
+   <div class="row">
+    <label>校准偏移X% <input id="calib-dx" data-testid="calib-dx" type="number" min="-5" max="5" step="0.1" value="0" aria-label="校准横向偏移百分比"></label>
+    <label>偏移Y% <input id="calib-dy" data-testid="calib-dy" type="number" min="-5" max="5" step="0.1" value="0" aria-label="校准纵向偏移百分比"></label>
+    <button id="btn-calib-reset" data-testid="btn-calib-reset" aria-label="重置校准偏移">重置偏移</button>
+   </div>
+   <p class="plain" id="tap-preview" data-testid="tap-preview" aria-live="polite">将点击：X 50.0%，Y 50.0%</p>
    <p class="plain" id="last-click" data-testid="last-click" aria-live="polite">最近落点：无</p>
    <div class="row" role="group" aria-label="滑动方向">
     <button id="btn-swipe-up" data-testid="btn-swipe-up" aria-label="向上滑">向上滑</button>
@@ -957,7 +965,9 @@ const cur=()=>showMode.m=='jpeg'?img:showMode.m=='canvas'?cv:vid;
 function frameSize(){
  const el=cur();
  let nw=el.videoWidth||el.naturalWidth||el.width||0,nh=el.videoHeight||el.naturalHeight||el.height||0;
- if(!showMode.m&&info.w&&info.h){nw=info.w;nh=info.h} // 未出帧时用手机尺寸，避免 canvas 默认 300x150 误导比例
+ // 未出帧/旋转未更新时元素尺寸可能是 canvas 默认 300x150 或旧方向，
+ // 与手机上报比例差 >2% 就以手机尺寸为准，避免 letterbox 误算落点
+ if(info.w&&info.h&&(!nw||!nh||Math.abs(nw/nh-info.w/info.h)/(info.w/info.h)>.02)){nw=info.w;nh=info.h}
  if(!nw||!nh){nw=info.w||9;nh=info.h||19.5}
  return[nw,nh];
 }
@@ -969,14 +979,19 @@ function overlayRect(){
   sc=Math.min(r.width/nw,r.height/nh),w=nw*sc,h=nh*sc;
  return{left:(r.width-w)/2,top:(r.height-h)/2,width:w,height:h,scr:r,nw,nh};
 }
+let calibDx=Math.min(5,Math.max(-5,parseFloat(lsGet('vitCalibDx','0'))||0)),
+    calibDy=Math.min(5,Math.max(-5,parseFloat(lsGet('vitCalibDy','0'))||0));
 function pos(e){
  const o=overlayRect(),w=o.width||1,h=o.height||1;
- return[Math.round(Math.min(1,Math.max(0,(e.clientX-o.scr.left-o.left)/w))*1e4),
-        Math.round(Math.min(1,Math.max(0,(e.clientY-o.scr.top-o.top)/h))*1e4),e.clientX,e.clientY]}
+ return[Math.round(Math.min(1,Math.max(0,(e.clientX-o.scr.left-o.left)/w+calibDx/100))*1e4),
+        Math.round(Math.min(1,Math.max(0,(e.clientY-o.scr.top-o.top)/h+calibDy/100))*1e4),e.clientX,e.clientY]}
 function layoutOverlay(){
  const o=overlayRect(),el=$('game-overlay');
  el.style.left=o.left+'px';el.style.top=o.top+'px';
  el.style.width=o.width+'px';el.style.height=o.height+'px';
+ const cg=$('calib-grid');
+ cg.style.left=o.left+'px';cg.style.top=o.top+'px';
+ cg.style.width=o.width+'px';cg.style.height=o.height+'px';
  if(info.w&&info.h){scr.style.aspectRatio=info.w+'/'+info.h;scr.style.setProperty('--ar',info.w/info.h);
   const land=info.w>info.h;
   if(land!=document.body.classList.contains('landscape')){
@@ -1018,6 +1033,7 @@ function updateHover(e,pctPos){
  drawMagnifier(e,pctPos);
 }
 function sensPct(start,raw){
+ if(!gameMode||gameSensitivity==1)return raw; // 灵敏度仅游戏模式，普通拖拽落点不偏移
  return[clampPct(start[0]+(raw[0]-start[0])*gameSensitivity),
         clampPct(start[1]+(raw[1]-start[1])*gameSensitivity)];
 }
@@ -1502,6 +1518,28 @@ function setCursor(x,y){cursorX=clampPct(x);cursorY=clampPct(y);
  $('agent-x').value=Math.round(cursorX);$('agent-y').value=Math.round(cursorY)}
 $('agent-x').addEventListener('change',()=>setCursor(+$('agent-x').value,cursorY));
 $('agent-y').addEventListener('change',()=>setCursor(cursorX,+$('agent-y').value));
+function updateTapPreview(){
+ const x=clampPct(+$('agent-x').value||0),y=clampPct(+$('agent-y').value||0);
+ $('tap-preview').textContent=`将点击：X ${x.toFixed(1)}%，Y ${y.toFixed(1)}%`+
+  (info.w?`（手机像素约 ${Math.round(x/100*info.w)}, ${Math.round(y/100*info.h)}）`:'')+
+  ((calibDx||calibDy)?`，画面点击另加校准偏移 ${calibDx}%, ${calibDy}%`:'');
+}
+for(const id of['agent-x','agent-y'])$(id).addEventListener('input',updateTapPreview);
+$('calib-dx').value=calibDx;$('calib-dy').value=calibDy;
+for(const[id,key]of[['calib-dx','vitCalibDx'],['calib-dy','vitCalibDy']])
+ $(id).addEventListener('change',()=>{
+  calibDx=Math.min(5,Math.max(-5,parseFloat($('calib-dx').value)||0));
+  calibDy=Math.min(5,Math.max(-5,parseFloat($('calib-dy').value)||0));
+  $('calib-dx').value=calibDx;$('calib-dy').value=calibDy;
+  try{localStorage.setItem('vitCalibDx',calibDx);localStorage.setItem('vitCalibDy',calibDy)}catch(e){}
+  updateTapPreview();snack(`校准偏移已保存 X ${calibDx}%，Y ${calibDy}%`)});
+$('btn-calib-reset').addEventListener('click',()=>{
+ calibDx=calibDy=0;$('calib-dx').value=0;$('calib-dy').value=0;
+ try{localStorage.removeItem('vitCalibDx');localStorage.removeItem('vitCalibDy')}catch(e){}
+ updateTapPreview();snack('校准偏移已重置')});
+$('calib-toggle').addEventListener('change',e=>{
+ $('calib-grid').style.display=e.target.checked?'block':'none';layoutOverlay()});
+updateTapPreview();
 $('btn-agent-tap').addEventListener('click',()=>vitRemote.tap(+$('agent-x').value,+$('agent-y').value));
 $('btn-agent-tap-many').addEventListener('click',()=>{
  const pts=$('agent-points').value.trim().split(/[\s;]+/).filter(Boolean)

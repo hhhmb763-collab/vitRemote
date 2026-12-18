@@ -457,7 +457,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
 
     private fun rootActive() = prefs.rootEnabled && RootShell.available
 
-    private fun px(v: Int, max: Int) = (v.coerceIn(0, 10000) * (max - 1) / 10000f).toInt()
+    private fun px(v: Int, max: Int) = (v.coerceIn(0, 10000) * (max - 1) / 10000f).roundToInt()
 
     // ================= Legacy single-char protocol (kept compatible) =================
 

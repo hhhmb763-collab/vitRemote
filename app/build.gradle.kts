@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.hhhmb763collab.vitremote"
         minSdk = 24
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.1.4"
+        versionCode = 9
+        versionName = "1.1.5"
     }
 
     val releaseSigningConfig = if (hasSigning) {
