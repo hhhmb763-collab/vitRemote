@@ -8,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.BatteryManager
@@ -26,8 +27,10 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -40,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private lateinit var swCapture: MaterialSwitch
     private lateinit var btnA11y: MaterialButton
+    private lateinit var btnLocalNet: MaterialButton
     private lateinit var btnBattery: MaterialButton
     private lateinit var btnAdmin: MaterialButton
     private val admin by lazy { ComponentName(this, AdminReceiver::class.java) }
@@ -66,6 +70,12 @@ class MainActivity : AppCompatActivity() {
         btnA11y = findViewById(R.id.btnA11y)
         btnA11y.setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
 
+        // Android 17: accepting LAN connections needs ACCESS_LOCAL_NETWORK (API 37+)
+        btnLocalNet = findViewById(R.id.btnLocalNet)
+        findViewById<View>(R.id.rowLocalNet).visibility =
+            if (Build.VERSION.SDK_INT >= 37) View.VISIBLE else View.GONE
+        btnLocalNet.setOnClickListener { requestRuntimePermissions() }
+
         btnBattery = findViewById(R.id.btnBattery)
         btnBattery.setOnClickListener { requestBattery() }
 
@@ -75,7 +85,7 @@ class MainActivity : AppCompatActivity() {
         btnAdmin.setOnClickListener {
             startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
                 .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Lets the web power button turn the screen off."))
+                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, getString(R.string.admin_explanation)))
         }
 
         swCapture = findViewById(R.id.swCapture)
@@ -93,7 +103,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.url).setOnClickListener {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
                 .setPrimaryClip(ClipData.newPlainText("url", urls().firstOrNull() ?: ""))
-            if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show()
         }
 
         val port = findViewById<EditText>(R.id.port)
@@ -103,6 +113,69 @@ class MainActivity : AppCompatActivity() {
             false
         }
         port.setOnFocusChangeListener { v, has -> if (!has) savePort(v as EditText) }
+
+        findViewById<MaterialButton>(R.id.btnDiag).setOnClickListener { showDiag() }
+        findViewById<MaterialButton>(R.id.btnDiagCopy).setOnClickListener { copyDiag() }
+
+        Diag.log("app", "界面打开 Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT} " +
+            "本地网络=${localNetworkOk()} 无障碍=${a11yEnabled()} 电池无限制=${batteryOk()} " +
+            "屏幕采集=${CaptureService.instance != null} 地址=${Prefs.localIps().joinToString(",")}")
+        requestRuntimePermissions()
+    }
+
+    private fun diagText(): String {
+        val head = "vitRemote 诊断日志\n" +
+            "设备 ${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT}\n" +
+            "本地网络权限=${localNetworkOk()} 无障碍=${a11yEnabled()} 电池无限制=${batteryOk()} " +
+            "屏幕采集=${CaptureService.instance != null} 服务器=${RemoteService.instance?.running == true} " +
+            "已连接=${RemoteService.instance?.clientCount ?: 0}\n" +
+            "地址=${Prefs.localIps().joinToString(",")} 端口=${prefs.port}\n---\n"
+        return head + Diag.dump()
+    }
+
+    private fun showDiag() {
+        val d = resources.displayMetrics.density
+        val tv = TextView(this).apply {
+            text = diagText()
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 11f
+            setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+            setTextIsSelectable(true)
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.diag_title)
+            .setView(ScrollView(this).apply { addView(tv) })
+            .setPositiveButton(R.string.diag_copy) { _, _ -> copyDiag() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun copyDiag() {
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+            .setPrimaryClip(ClipData.newPlainText("vitRemote log", diagText()))
+        Toast.makeText(this, R.string.diag_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun localNetworkOk(): Boolean = Build.VERSION.SDK_INT < 37 ||
+        ContextCompat.checkSelfPermission(this, PERM_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestRuntimePermissions() {
+        val wanted = ArrayList<String>()
+        if (Build.VERSION.SDK_INT >= 37 && !localNetworkOk()) wanted += PERM_LOCAL_NETWORK
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, "android.permission.POST_NOTIFICATIONS") !=
+                PackageManager.PERMISSION_GRANTED) wanted += "android.permission.POST_NOTIFICATIONS"
+        if (wanted.isNotEmpty()) requestPermissions(wanted.toTypedArray(), REQ_PERMISSIONS)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_PERMISSIONS) {
+            Diag.log("perm", "运行时权限结果 本地网络=${localNetworkOk()} " +
+                permissions.indices.joinToString(",") { "${permissions[it].substringAfterLast('.')}=${grantResults.getOrNull(it) == PackageManager.PERMISSION_GRANTED}" })
+            // Rebind the web server so the new local-network grant takes effect
+            if (localNetworkOk()) restart() else refresh()
+        }
     }
 
     override fun onResume() { super.onResume(); ui.post(tick) }
@@ -112,7 +185,7 @@ class MainActivity : AppCompatActivity() {
         val p = et.text.toString().toIntOrNull()
         if (p == null || p !in 1024..65535) {
             et.setText(prefs.port.toString())
-            Toast.makeText(this, "Port: 1024–65535", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.port_range, Toast.LENGTH_SHORT).show()
         } else if (p != prefs.port) { prefs.port = p; restart() }
     }
 
@@ -146,29 +219,37 @@ class MainActivity : AppCompatActivity() {
         val svc = RemoteService.instance
         val a11y = a11yEnabled()
         val running = svc?.running == true
+        // First-run guidance, in order: local network -> accessibility -> battery -> capture
         val (status, ok) = when {
-            !a11y -> "Inactive" to false
-            !prefs.enabled -> "Server off" to false
-            !running -> (RemoteService.lastError?.let { "Port busy" } ?: "Starting") to false
-            else -> (if (svc!!.clientCount > 0) "${svc.clientCount} connected" else "Ready") to true
+            !localNetworkOk() -> getString(R.string.status_need_local_network) to false
+            !a11y -> getString(R.string.status_inactive) to false
+            !batteryOk() -> getString(R.string.status_need_battery) to false
+            !prefs.enabled -> getString(R.string.status_server_off) to false
+            !running -> (RemoteService.lastError ?: getString(R.string.status_starting)) to false
+            svc!!.clientCount > 0 -> getString(R.string.status_connected, svc.clientCount) to true
+            CaptureService.instance == null -> getString(R.string.status_need_capture) to false
+            else -> getString(R.string.status_ready) to true
         }
         findViewById<TextView>(R.id.status).text = status
         findViewById<View>(R.id.dot).background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL; setColor(getColor(if (ok) R.color.ok else R.color.bad))
         }
 
-        findViewById<TextView>(R.id.url).text = urls().firstOrNull() ?: "No network"
+        findViewById<TextView>(R.id.url).text = urls().joinToString("\n").ifEmpty { getString(R.string.no_network) }
         findViewById<TextView>(R.id.pin).text = prefs.pin
 
-        btnA11y.text = if (a11y) "On" else "Enable"
+        btnA11y.text = getString(if (a11y) R.string.perm_on else R.string.perm_enable)
         btnA11y.isEnabled = !a11y
+        val localNet = localNetworkOk()
+        btnLocalNet.text = getString(if (localNet) R.string.perm_on else R.string.perm_allow)
+        btnLocalNet.isEnabled = !localNet
         swCapture.isChecked = CaptureService.instance != null
         val bat = batteryOk()
-        btnBattery.text = if (bat) "On" else "Allow"
+        btnBattery.text = getString(if (bat) R.string.perm_on else R.string.perm_allow)
         btnBattery.isEnabled = !bat
 
         val adm = dpm.isAdminActive(admin)
-        btnAdmin.text = if (adm) "On" else "Allow"
+        btnAdmin.text = getString(if (adm) R.string.perm_on else R.string.perm_allow)
         btnAdmin.isEnabled = !adm
 
         fillInfo()
@@ -176,24 +257,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun fillInfo() {
         val rows = ArrayList<Pair<String, String>>()
-        rows += "Model" to "${Build.MANUFACTURER} ${Build.MODEL}"
-        rows += "Android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
-        if (Build.VERSION.SDK_INT >= 23) rows += "Security patch" to Build.VERSION.SECURITY_PATCH
-        rows += "CPU" to "${Build.SUPPORTED_ABIS.firstOrNull() ?: "?"} · ${Runtime.getRuntime().availableProcessors()} cores"
+        rows += getString(R.string.info_model) to "${Build.MANUFACTURER} ${Build.MODEL}"
+        rows += getString(R.string.info_android) to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+        if (Build.VERSION.SDK_INT >= 23) rows += getString(R.string.info_security_patch) to Build.VERSION.SECURITY_PATCH
+        rows += getString(R.string.info_cpu) to "${Build.SUPPORTED_ABIS.firstOrNull() ?: "?"} · " +
+            getString(R.string.info_cores, Runtime.getRuntime().availableProcessors())
 
         registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { b ->
             val lvl = b.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / b.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
             val chg = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
-            rows += "Battery" to "$lvl%${if (chg) " · charging" else ""} · ${b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0}°C"
+            rows += getString(R.string.info_battery) to
+                "$lvl%${if (chg) " · " + getString(R.string.info_charging) else ""} · ${b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0}°C"
         }
         val mi = ActivityManager.MemoryInfo().also { (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }
-        rows += "RAM" to "${gb(mi.totalMem - mi.availMem)} / ${gb(mi.totalMem)}"
+        rows += getString(R.string.info_ram) to "${gb(mi.totalMem - mi.availMem)} / ${gb(mi.totalMem)}"
         val st = StatFs(Environment.getDataDirectory().path)
-        rows += "Storage" to "${gb(st.totalBytes - st.availableBytes)} / ${gb(st.totalBytes)}"
+        rows += getString(R.string.info_storage) to "${gb(st.totalBytes - st.availableBytes)} / ${gb(st.totalBytes)}"
         val sz = DeviceInfo.screenSize(this)
-        rows += "Display" to "${sz.x}×${sz.y} · ${resources.displayMetrics.densityDpi} dpi"
-        rows += "IP" to (Prefs.localIps().joinToString(", ").ifEmpty { "—" })
-        rows += "Uptime" to uptime(SystemClock.elapsedRealtime() / 1000)
+        rows += getString(R.string.info_display) to "${sz.x}×${sz.y} · ${resources.displayMetrics.densityDpi} dpi"
+        rows += getString(R.string.info_ip) to (Prefs.localIps().joinToString(", ").ifEmpty { "—" })
+        rows += getString(R.string.info_uptime) to uptime(SystemClock.elapsedRealtime() / 1000)
 
         // Reuse rows to avoid re-inflating every tick
         while (info.childCount < rows.size) info.addView(row())
@@ -225,5 +308,10 @@ class MainActivity : AppCompatActivity() {
     private fun uptime(s: Long): String {
         val d = s / 86400; val h = s % 86400 / 3600; val m = s % 3600 / 60
         return (if (d > 0) "${d}d " else "") + "${h}h ${m}m"
+    }
+
+    companion object {
+        private const val PERM_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+        private const val REQ_PERMISSIONS = 1001
     }
 }

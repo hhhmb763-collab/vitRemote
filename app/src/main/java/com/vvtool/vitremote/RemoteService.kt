@@ -46,6 +46,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     private var typedText: String? = null
     private var typedAt = 0L
     @Volatile private var lastLive: ByteArray? = null
+    @Volatile private var videoFailed = false
     private var lastConsentAsk = 0L
     private val startedAt = SystemClock.elapsedRealtime()
 
@@ -59,6 +60,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     override fun onServiceConnected() {
         instance = this
         prefs = Prefs(this)
+        Diag.log("service", "无障碍服务已连接，Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT}")
         applyConfig()
     }
 
@@ -84,9 +86,11 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
             val html = assets.open("index.html").use { it.readBytes() }
             server = WebServer(prefs.port, prefs.pin, html, this).also { it.start() }
             lastError = null
+            Diag.log("server", "网页服务器已启动 端口=${prefs.port} 地址=${Prefs.localIps().joinToString(",")}")
         } catch (e: Exception) {
             server = null
-            lastError = "Cannot open port ${prefs.port}: ${e.message}"
+            lastError = "端口 ${prefs.port} 打开失败（可能被占用）：${e.message}"
+            Diag.logError("server", "网页服务器启动失败 端口=${prefs.port}", e)
             // The old instance may still hold the port for a moment => retry
             if (attempt < 5) main.postDelayed({ applyConfig(attempt + 1) }, 1000)
         }
@@ -100,12 +104,33 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     // ================= WebSocket =================
 
     override fun onOpen(c: WebServer.Client) {
+        Diag.log("client", "网页客户端已连接 ${c.addr} 当前=${clientCount}")
         c.send(info())
     }
 
-    override fun onClose(c: WebServer.Client) {
+    override fun onClose(c: WebServer.Client, reason: String) {
+        Diag.log("client", "网页客户端已断开 ${c.addr} 原因=$reason 当前=${clientCount}")
         cap.post { fullWaiters.remove(c) }
         updateCapture()
+    }
+
+    /** Video path failed: keep the socket, fall back to accessibility JPEG frames. */
+    fun onVideoFailed(msg: String) {
+        if (!videoFailed) {
+            videoFailed = true
+            Diag.log("capture", "切换到 JPEG 截图回退：$msg")
+            notifyAll("err", msg)
+            server?.clients?.forEach { it.send(info()) }
+        }
+        if (Build.VERSION.SDK_INT >= 30) cap.post { capture() }
+    }
+
+    fun onVideoOk() {
+        if (videoFailed) {
+            videoFailed = false
+            Diag.log("capture", "视频编码恢复，退出 JPEG 回退")
+            server?.clients?.forEach { it.send(info()) }
+        }
     }
 
     override fun onText(c: WebServer.Client, msg: String) {
@@ -162,9 +187,10 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     }
 
     private fun captureMode() = when {
-        CaptureService.instance != null -> "H.264 video"
-        Build.VERSION.SDK_INT >= 30 -> "JPEG (enable Screen capture for video)"
-        else -> "Needs Screen capture permission"
+        CaptureService.instance != null && !videoFailed -> "H.264 视频"
+        CaptureService.instance != null -> "JPEG 截图（视频失败回退）"
+        Build.VERSION.SDK_INT >= 30 -> "JPEG 截图（开启屏幕采集后为视频）"
+        else -> "需要屏幕采集授权"
     }
 
     private fun info(): String {
@@ -174,7 +200,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                 "clients" to clientCount,
                 "svcUptime" to (SystemClock.elapsedRealtime() - startedAt) / 1000,
                 "capture" to captureMode(),
-                "video" to (CaptureService.instance != null),
+                "video" to (CaptureService.instance != null && !videoFailed),
                 "encMs" to (CaptureService.instance?.encMs?.toInt() ?: 0),
                 "touch" to (Build.VERSION.SDK_INT >= 26),
                 "w" to sz.x, "h" to sz.y,
@@ -197,7 +223,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
             "shot" -> if (Build.VERSION.SDK_INT >= 28) GLOBAL_ACTION_TAKE_SCREENSHOT else -1
             else -> -1
         }
-        if (id < 0 || !performGlobalAction(id)) err(c, "Not supported on this device: $a")
+        if (id < 0 || !performGlobalAction(id)) err(c, "此设备不支持该操作：$a")
     }
 
     /** Coordinates are on a 0..10000 scale of the screen width/height. */
@@ -226,7 +252,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
 
     private fun type(c: WebServer.Client, edit: (String) -> String) {
         val n = focusedInput()
-        if (n == null || !n.isEditable) return err(c, "Tap a text field on the phone first")
+        if (n == null || !n.isEditable) return err(c, "先在手机上点一个输入框")
         val hint = Build.VERSION.SDK_INT >= 26 && n.isShowingHintText
         val now = SystemClock.uptimeMillis()
         val cur = typedText?.takeIf { now - typedAt < 1500 } ?: if (hint) "" else n.text?.toString() ?: ""
@@ -242,7 +268,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                     putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, next.length)
                 })
             }
-        } else err(c, "Could not type into this field")
+        } else err(c, "无法向这个输入框打字")
     }
 
     /** Short press of the power key: screen on => lock, screen off => wake. */
@@ -256,7 +282,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                 dpm.isAdminActive(android.content.ComponentName(this, AdminReceiver::class.java)) -> dpm.lockNow()
                 else -> {
                     performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
-                    notifyAll("err", "Enable \"Screen lock\" in the vitRemote app to turn the screen off")
+                    notifyAll("err", "先在 vitRemote 里开启「锁屏」权限才能熄屏")
                 }
             }
         } else {
@@ -266,21 +292,23 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     }
 
     private fun imeEnter(c: WebServer.Client) {
-        val n = focusedInput() ?: return err(c, "Tap a text field on the phone first")
+        val n = focusedInput() ?: return err(c, "先在手机上点一个输入框")
         if (Build.VERSION.SDK_INT >= 30) {
             n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-        } else err(c, "Enter key requires Android 11+")
+        } else err(c, "回车键需要 Android 11+")
     }
 
     // ================= Screen capture =================
 
-    private fun jpegLive() = CaptureService.instance == null && liveClients().isNotEmpty()
+    private fun jpegLive() = (CaptureService.instance == null || videoFailed) && liveClients().isNotEmpty()
 
     private fun liveClients() = server?.clients?.filter { it.liveWidth > 0 } ?: emptyList()
 
     /** Called when MediaProjection starts or stops. */
     fun onCaptureChanged() {
         lastLive = null
+        videoFailed = false
+        Diag.log("capture", "屏幕采集状态变化 已授权=${CaptureService.instance != null}")
         updateCapture()
         server?.clients?.forEach { it.send(info()) }
     }
@@ -290,7 +318,11 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         val best = liveClients().maxByOrNull { it.liveWidth }
         val cs = CaptureService.instance
         when {
-            cs != null -> cs.setStream(best?.liveWidth ?: 0, best?.kbps ?: 2000, best?.fps ?: 30)
+            cs != null -> {
+                cs.setStream(best?.liveWidth ?: 0, best?.kbps ?: 2000, best?.fps ?: 30)
+                // While video is broken the JPEG loop keeps the page alive
+                if (videoFailed && best != null && Build.VERSION.SDK_INT >= 30) cap.post { capture() }
+            }
             best == null -> {}
             else -> {
                 if (!consentAsked) { consentAsked = true; askConsent() }
@@ -318,7 +350,8 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         val now = SystemClock.elapsedRealtime()
         if (now - lastConsentAsk < 15000) return
         lastConsentAsk = now
-        notifyAll("ok", "Tap \"Start now\" on the phone to enable video streaming")
+        Diag.log("capture", "请求系统屏幕授权弹窗")
+        notifyAll("ok", "请在手机上点「开始」允许屏幕采集")
         main.post {
             startActivity(Intent(this, ProjectionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
@@ -393,7 +426,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     /** Full-resolution screenshot (Android 11+). Older versions save the video frame in the browser. */
     private fun requestFull(c: WebServer.Client) {
         if (Build.VERSION.SDK_INT >= 30) cap.post { if (c !in fullWaiters) fullWaiters.add(c); capture() }
-        else err(c, "Full screenshots require Android 11+")
+        else err(c, "全分辨率截图需要 Android 11+")
     }
 
     /** Accessibility screenshot loop (Android 11+, ~3 fps). Runs on the cap thread. */
@@ -413,7 +446,8 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                 if (code == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
                     cap.postDelayed({ capture() }, 150)
                 } else {
-                    fullWaiters.forEach { err(it, "Screenshot failed (code $code), the app may block capture") }
+                    Diag.log("capture", "无障碍截图失败 code=$code")
+                    fullWaiters.forEach { err(it, "截图失败（代码 $code），该应用可能禁止截屏") }
                     fullWaiters.clear()
                     if (jpegLive()) cap.postDelayed({ capture() }, 1000)
                 }

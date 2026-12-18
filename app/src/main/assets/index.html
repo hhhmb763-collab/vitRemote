@@ -1,32 +1,30 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>vitRemote</title>
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&display=block">
 <style>
 :root{--primary:#3d5afe;--on-primary:#fff;--pc:#dfe0ff;--on-pc:#00105c;--bg:#fbf8ff;--s1:#f3f1fb;--s2:#e9e7f3;--on:#1b1b21;--var:#46464f;--outline:#c6c5d0;--error:#ba1a1a;--ok:#1e8e3e}
 @media (prefers-color-scheme:dark){:root{--primary:#b9c3ff;--on-primary:#11277f;--pc:#2c3e96;--on-pc:#dfe0ff;--bg:#121318;--s1:#1b1b21;--s2:#292a2f;--on:#e4e1e9;--var:#c6c5d0;--outline:#46464f;--error:#ffb4ab;--ok:#7dd99a}}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden}
-body{background:var(--bg);color:var(--on);font:400 14px/20px Roboto,system-ui,sans-serif}
-.ms{font-family:'Material Symbols Rounded';font-size:24px;line-height:1;font-weight:normal;font-style:normal;white-space:nowrap;-webkit-font-smoothing:antialiased;font-feature-settings:'liga';user-select:none}
+body{background:var(--bg);color:var(--on);font:400 14px/20px system-ui,-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif}
+.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .app{height:100%;display:flex;gap:28px;padding:20px;justify-content:center;align-items:stretch}
 .phone{height:100%;display:flex;gap:12px;align-items:center;min-width:0}
 .col{height:100%;display:flex;flex-direction:column;align-items:center;gap:10px}
 #scr{height:calc(100% - 82px);flex:none;aspect-ratio:9/19.5;background:#000;border-radius:24px;overflow:hidden;position:relative;touch-action:none;user-select:none;box-shadow:0 2px 12px rgba(0,0,0,.25);cursor:pointer}
 #scr video,#scr img,#scr canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;pointer-events:none;-webkit-user-drag:none}
 #ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#9a9aa6;pointer-events:none;text-align:center;padding:16px}
-#ph .ms{font-size:40px}
+#ph .ic{width:40px;height:40px}
 .nav{display:flex;gap:4px;background:var(--s1);border-radius:28px;padding:4px}
 .side{display:flex;flex-direction:column;gap:10px}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;position:relative;overflow:hidden;-webkit-tap-highlight-color:transparent;touch-action:none}
 button::after{content:"";position:absolute;inset:0;background:currentColor;opacity:0;transition:opacity .15s}
 button:hover::after{opacity:.08}button:active::after,button.held::after{opacity:.16}
-.ib{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--s1);color:var(--var)}
-.nav .ib{width:68px;height:44px;border-radius:22px;background:none}
+.ib{min-width:52px;height:52px;padding:0 10px;border-radius:26px;display:flex;align-items:center;justify-content:center;background:var(--s1);color:var(--var);font-size:13px;font-weight:500;white-space:nowrap}
+.nav .ib{width:76px;height:44px;border-radius:22px;background:none}
 #pw{background:var(--pc);color:var(--on-pc)}
 #pw .ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--primary) var(--p,0%),transparent 0);-webkit-mask:radial-gradient(circle,transparent 21px,#000 22px);mask:radial-gradient(circle,transparent 21px,#000 22px)}
 .panel{width:300px;display:flex;flex-direction:column;gap:12px;min-height:0}
@@ -38,10 +36,8 @@ button:hover::after{opacity:.08}button:active::after,button.held::after{opacity:
 .seg button{flex:1;font-size:13px;font-weight:500;border-left:1px solid var(--outline);display:flex;align-items:center;justify-content:center;gap:4px}
 .seg button:first-child{border-left:0}
 .seg button.on{background:var(--pc);color:var(--on-pc)}
-.seg .ms{font-size:16px;display:none}.seg .on .ms{display:inline}
 .card{background:var(--s1);border-radius:20px;padding:6px 16px;overflow:auto;min-height:0}
 .li{display:flex;gap:14px;align-items:center;padding:8px 0}
-.li .ms{color:var(--primary);font-size:20px}
 .li div{min-width:0;flex:1}
 .li small{display:block;font-size:11px;color:var(--var);line-height:14px}
 .li b{font-weight:400;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -63,39 +59,40 @@ button:hover::after{opacity:.08}button:active::after,button.held::after{opacity:
 </head>
 <body>
 <div id="login"><div class="dialog">
- <span class="ms" style="color:var(--primary);font-size:32px">lock</span>
- <h2>Enter PIN</h2>
+ <svg class="ic" style="color:var(--primary);width:32px;height:32px" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+ <h2>输入 PIN 码</h2>
  <input id="pin" type="password" inputmode="numeric" maxlength="6" autofocus>
  <div id="lerr"></div>
- <button class="filled" onclick="login()">Connect</button>
+ <button class="filled" onclick="login()">连接</button>
 </div></div>
 
 <div class="app">
  <div class="phone">
   <div class="col">
-   <div id="scr"><video id="vid" muted playsinline></video><canvas id="cv"></canvas><img id="img" alt=""><div id="ph"><span class="ms">screen_share</span><span id="phTxt">Connecting…</span></div></div>
+   <div id="scr"><video id="vid" muted playsinline></video><canvas id="cv"></canvas><img id="img" alt=""><div id="ph"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span id="phTxt">正在连接…</span></div></div>
    <div class="nav">
-    <button class="ib" title="Back (Esc)" onclick="a('back')"><span class="ms">arrow_back_ios_new</span></button>
-    <button class="ib" title="Home" onclick="a('home')"><span class="ms">radio_button_unchecked</span></button>
-    <button class="ib" title="Recents" onclick="a('recents')"><span class="ms">check_box_outline_blank</span></button>
+    <button class="ib" title="返回（Esc）" onclick="a('back')">◀ 返回</button>
+    <button class="ib" title="主页" onclick="a('home')">○ 主页</button>
+    <button class="ib" title="多任务" onclick="a('recents')">□ 多任务</button>
    </div>
    <div id="stat"></div>
   </div>
   <div class="side">
-   <button class="ib" id="pw" title="Tap: screen off / wake · Hold: power menu"><span class="ring"></span><span class="ms">power_settings_new</span></button>
-   <button class="ib" id="vu" title="Volume up"><span class="ms">volume_up</span></button>
-   <button class="ib" id="vd" title="Volume down"><span class="ms">volume_down</span></button>
-   <button class="ib" title="Save screenshot" onclick="shot()"><span class="ms">photo_camera</span></button>
+   <button class="ib" id="pw" title="点按：熄屏/唤醒 · 长按：电源菜单"><span class="ring"></span>电源</button>
+   <button class="ib" id="vu" title="音量加">音量+</button>
+   <button class="ib" id="vd" title="音量减">音量−</button>
+   <button class="ib" title="保存截图" onclick="shot()">截图</button>
   </div>
  </div>
  <div class="panel">
-  <div class="head"><span class="ms" style="color:var(--primary)">cast</span><h1>vitRemote</h1><span class="chip"><i id="dot"></i><span id="stt">Offline</span></span></div>
-  <div class="seg" id="seg"><button data-q="auto"><span class="ms">check</span>Auto</button><button data-q="low"><span class="ms">check</span>Low</button><button data-q="med"><span class="ms">check</span>Medium</button><button data-q="high"><span class="ms">check</span>High</button></div>
-  <a id="fast" class="kb" style="display:none;text-decoration:none;color:var(--primary)"><span class="ms">bolt</span><span>Switch to low-latency mode (HTTPS)</span></a>
-  <div class="kb" id="kb"><span class="ms">keyboard</span><span>Type anywhere to send text</span></div>
+  <div class="head"><h1>vitRemote</h1><span class="chip"><i id="dot"></i><span id="stt">离线</span></span></div>
+  <div class="seg" id="seg"><button data-q="auto">自动</button><button data-q="low">低画质</button><button data-q="med">中画质</button><button data-q="high">高画质</button></div>
+  <a id="fast" class="kb" style="display:none;text-decoration:none;color:var(--primary)"><span>切换到低延迟模式（HTTPS）</span></a>
+  <button class="kb" id="kb" title="点这里用中文输入法打字" style="text-align:left"><span>中文输入：点这里打字，或直接敲键盘发送</span></button>
   <div class="card" id="info"></div>
  </div>
 </div>
+<input id="ime" autocomplete="off" autocapitalize="off" style="position:fixed;left:8px;bottom:8px;width:120px;height:24px;opacity:.01;font-size:16px;z-index:5" aria-label="中文输入">
 <div id="snack"></div>
 
 <script>
@@ -149,7 +146,7 @@ function onConfig(d){
  }
  if(!window.MediaSource)return;
  const mime=`video/mp4; codecs="avc1.${hex(sps[1])}${hex(sps[2])}${hex(sps[3])}"`;
- if(!MediaSource.isTypeSupported(mime)){snack('Browser cannot play H.264');return}
+ if(!MediaSource.isTypeSupported(mime)){snack('浏览器不支持 H.264 播放，请换 Chrome/Edge 试试');return}
  Object.assign(P,{queue:[initSeg(sps,pps,w,h)],ready:false,key:false,seq:1,dts:0,w,h,arr:{}});
  const ms=new MediaSource();P.ms=ms;
  vid.src=URL.createObjectURL(ms);
@@ -212,18 +209,29 @@ function onJpeg(d){
 }
 
 /* ================= Connection ================= */
-function login(){const p=$('pin').value.trim();if(!p)return;localStorage.pin=p;retry=0;connect()}
+function login(){const p=$('pin').value.trim();if(!p)return;localStorage.pin=p;retry=0;$('lerr').textContent='';connect()}
 $('pin').addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Enter')login()});
+let connGen=0,lastMsg=0;
 function connect(){
  const pin=localStorage.pin;if(!pin)return;
+ const gen=++connGen;
+ try{ws&&ws.close()}catch(e){}
  ws=new WebSocket(`${location.protocol=='https:'?'wss':'ws'}://${location.host}/ws?k=${encodeURIComponent(pin)}`);
  ws.binaryType='arraybuffer';let opened=false;
- ws.onopen=()=>{opened=true;retry=0;$('login').style.display='none';setSt(1);sent='';stream();
-  clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)send('i')},4000)};
- ws.onclose=()=>{setSt(0);clearInterval(timer);
-  if(!opened&&retry==0){$('login').style.display='flex';$('lerr').textContent='Wrong PIN or phone unreachable';retry=1;return}
-  setTimeout(connect,Math.min(5000,500*++retry))};
- ws.onmessage=e=>{
+ ws.onopen=()=>{if(gen!=connGen)return;opened=true;retry=0;lastMsg=Date.now();
+  $('login').style.display='none';$('lerr').textContent='';setSt(1);sent='';stream();
+  clearInterval(timer);timer=setInterval(()=>{
+   if(gen!=connGen)return;
+   if(Date.now()-lastMsg>15000){snack('连接无响应，正在重连…');try{ws.close()}catch(e){}return}
+   send('p');if(!document.hidden)send('i')},4000)};
+ ws.onclose=()=>{if(gen!=connGen)return;setSt(0);clearInterval(timer);
+  const delay=Math.min(10000,600*Math.pow(2,Math.min(retry,4)));retry++;
+  $('phTxt').textContent=`连接已断开，${Math.round(delay/100)/10} 秒后自动重连…`;
+  if(!opened&&retry>=3){$('login').style.display='flex';
+   $('lerr').textContent='PIN 不正确或连不上手机，仍在自动重试；确认 PIN 后可重新输入'}
+  setTimeout(()=>{if(gen==connGen)connect()},delay)};
+ ws.onerror=()=>{try{ws.close()}catch(e){}};
+ ws.onmessage=e=>{lastMsg=Date.now();
   if(typeof e.data!='string'){
    const d=new Uint8Array(e.data);
    if(d[0]==4)onFrame(d);else if(d[0]==3)onConfig(d);else if(d[0]==1)onJpeg(d);else if(d[0]==2)download(new Blob([d.subarray(1)],{type:'image/jpeg'}),'jpg');
@@ -231,8 +239,8 @@ function connect(){
   const m=JSON.parse(e.data);
   if(m.t=='info')showInfo(m);else if(m.t=='err'||m.t=='ok')snack(m.m)};
 }
-function setSt(on){$('dot').style.background=on?'var(--ok)':'var(--error)';$('stt').textContent=on?'Online':'Offline';
- if(!on){showMode('');$('phTxt').textContent='Reconnecting…'}else $('phTxt').textContent='Starting stream…'}
+function setSt(on){$('dot').style.background=on?'var(--ok)':'var(--error)';$('stt').textContent=on?'在线':'离线';
+ if(!on)showMode('');else $('phTxt').textContent='正在启动画面…'}
 
 /* ================= Quality ================= */
 const Q={low:[480,1000,60],med:[720,2500,60],high:[1080,5000,60]};
@@ -247,7 +255,7 @@ function setQ(v){q=v;localStorage.q=v;document.querySelectorAll('#seg button').f
 document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>setQ(b.dataset.q));setQ(q);
 addEventListener('resize',()=>{clearTimeout(stream._t);stream._t=setTimeout(stream,300)});
 document.addEventListener('visibilitychange',stream);
-setInterval(()=>{if(showMode.m)$('stat').textContent=frames?`${frames} fps · ${(bytes/1024).toFixed(0)} KB/s`+(latN?` · ${Math.round(latSum/latN)} ms`:''):'Live · idle';frames=0;bytes=0;latSum=latN=0},1000);
+setInterval(()=>{if(showMode.m)$('stat').textContent=frames?`${frames} fps · ${(bytes/1024).toFixed(0)} KB/s`+(latN?` · ${Math.round(latSum/latN)} ms`:'') :'已连接 · 静止画面';frames=0;bytes=0;latSum=latN=0},1000);
 
 /* ================= Touch ================= */
 const cur=()=>showMode.m=='jpeg'?img:showMode.m=='canvas'?cv:vid;
@@ -281,15 +289,23 @@ scr.addEventListener('contextmenu',e=>{e.preventDefault();a('back')});
 for(const[id,cmd]of[['vu','v:up'],['vd','v:down']]){const b=$(id);let t;
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);send(cmd);t=setTimeout(function r(){send(cmd);t=setTimeout(r,150)},450)};
  b.onpointerup=b.onpointercancel=()=>clearTimeout(t)}
+const ime=$('ime');let composing=false;
+$('kb').addEventListener('click',()=>ime.focus());
+ime.addEventListener('compositionstart',()=>composing=true);
+ime.addEventListener('compositionend',e=>{composing=false;if(e.data){send('x:'+e.data);flash()}ime.value=''});
+ime.addEventListener('input',e=>{if(composing||e.isComposing)return;
+ if(e.data){send('x:'+e.data);flash()}ime.value=''});
 document.addEventListener('keydown',e=>{
  if($('login').style.display!='none'||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.isComposing||composing||e.keyCode==229)return; // IME 组合中，等 compositionend 整段发送
  let m=null;
- if(e.key=='Escape')m='a:back';else if(e.key=='Backspace')m='b';else if(e.key=='Enter')m='e';else if(e.key.length==1)m='x:'+e.key;
+ if(e.key=='Escape')m='a:back';else if(e.key=='Backspace')m='b';else if(e.key=='Enter')m='e';
+ else if(e.key.length==1&&e.target!=ime)m='x:'+e.key; // ime 输入框里走 input 事件，避免重复
  if(m){e.preventDefault();send(m);flash()}});
-document.addEventListener('paste',e=>{const t=e.clipboardData.getData('text');if(t){e.preventDefault();send('x:'+t);flash()}});
+document.addEventListener('paste',e=>{const t=e.clipboardData.getData('text');if(t){e.preventDefault();send('x:'+t);flash();ime.value=''}});
 const flash=()=>{const k=$('kb');k.classList.add('on');clearTimeout(k._t);k._t=setTimeout(()=>k.classList.remove('on'),300)};
 
-function download(blob,ext){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download='screenshot_'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+ext;l.click();setTimeout(()=>URL.revokeObjectURL(u),5000);snack('Screenshot saved')}
+function download(blob,ext){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download='screenshot_'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+ext;l.click();setTimeout(()=>URL.revokeObjectURL(u),5000);snack('截图已保存')}
 function shot(){
  if(info.sdk>=30)return send('c'); // full resolution from the phone
  const el=cur(),w=el.videoWidth||el.naturalWidth||el.width,h=el.videoHeight||el.naturalHeight||el.height;if(!w)return;
@@ -298,28 +314,28 @@ function shot(){
 
 /* ================= Info ================= */
 const fb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':(n/1e6).toFixed(0)+' MB';
-const ft=s=>{const d=s/86400|0,h=s%86400/3600|0,m=s%3600/60|0;return(d?d+'d ':'')+h+'h '+m+'m'};
+const ft=s=>{const d=s/86400|0,h=s%86400/3600|0,m=s%3600/60|0;return(d?d+'天 ':'')+h+'小时 '+m+'分'};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function showInfo(d){
  const prev=info;info=d;
  if(d.w&&d.h)scr.style.aspectRatio=`${d.w}/${d.h}`;
  if(prev.video!=null&&prev.video!=d.video){sent='';showMode('')}
  const ru=d.ramTotal-d.ramAvail,du=d.diskTotal-d.diskFree;
- const it=(ic,label,val,p)=>`<div class="li"><span class="ms">${ic}</span><div><small>${label}</small><b title="${esc(val)}">${esc(val)}</b>${p!=null?`<div class="prog"><i style="width:${Math.round(p)}%"></i></div>`:''}</div></div>`;
+ const it=(label,val,p)=>`<div class="li"><div><small>${label}</small><b title="${esc(val)}">${esc(val)}</b>${p!=null?`<div class="prog"><i style="width:${Math.round(p)}%"></i></div>`:''}</div></div>`;
  $('info').innerHTML=[
-  it('smartphone','Device',d.model),
-  it('android','Android',`${d.android} · API ${d.sdk}`),
-  it(d.charging?'battery_charging_full':'battery_full','Battery',`${d.battery}%${d.charging?' · charging':''} · ${d.batTemp}°C`,d.battery),
-  it('memory_alt','RAM',`${fb(ru)} / ${fb(d.ramTotal)}`,ru/d.ramTotal*100),
-  it('hard_drive','Storage',`${fb(du)} / ${fb(d.diskTotal)}`,du/d.diskTotal*100),
-  it('volume_up','Volume',`${d.vol}/${d.volMax}`,d.vol/d.volMax*100),
-  it('wifi','IP',d.ip),
-  it('schedule','Uptime',ft(d.uptime)),
-  it('videocam','Stream',d.capture+(d.video?` · encode ${d.encMs} ms`:'')),
+  it('设备',d.model),
+  it('安卓版本',`${d.android} · API ${d.sdk}`),
+  it('电池',`${d.battery}%${d.charging?' · 充电中':''} · ${d.batTemp}°C`,d.battery),
+  it('内存',`${fb(ru)} / ${fb(d.ramTotal)}`,ru/d.ramTotal*100),
+  it('存储',`${fb(du)} / ${fb(d.diskTotal)}`,du/d.diskTotal*100),
+  it('音量',`${d.vol}/${d.volMax}`,d.vol/d.volMax*100),
+  it('IP 地址',d.ip),
+  it('运行时间',ft(d.uptime)),
+  it('画面',d.capture+(d.video?` · 编码 ${d.encMs} ms`:'')),
  ].join('');
  stream();
 }
-if(!window.VideoDecoder&&location.protocol=='http:'){const f=$('fast');f.href='https://'+location.hostname+':'+((+location.port||80)+1)+'/';f.style.display='flex';f.title='Accept the certificate warning once: enables WebCodecs, the lowest-latency video decoder'}
+if(!window.VideoDecoder&&location.protocol=='http:'){const f=$('fast');f.href='https://'+location.hostname+':'+((+location.port||80)+1)+'/';f.style.display='flex';f.title='接受一次证书警告即可启用 WebCodecs，延迟最低'}
 if(localStorage.pin)connect();
 </script>
 </body>

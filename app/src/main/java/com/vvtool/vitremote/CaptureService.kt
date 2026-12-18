@@ -60,6 +60,9 @@ class CaptureService : Service() {
     private var kbps = 2000
     private var fps = 30
     private var curKey = ""
+    private var capturedW = 0
+    private var capturedH = 0
+    private var codecRetries = 0
     @Volatile var config: ByteArray? = null
         private set
     /** Average capture->encoded latency (ms) of recent frames. */
@@ -75,20 +78,40 @@ class CaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundCompat()
+        try { startForegroundCompat() } catch (e: Throwable) {
+            Diag.logError("capture", "前台服务启动失败", e)
+        }
         val code = intent?.getIntExtra("code", 0) ?: 0
         @Suppress("DEPRECATION")
         val data = intent?.getParcelableExtra<Intent>("data")
+        Diag.log("capture", "收到屏幕授权结果 code=$code data=${data != null} 已有projection=${projection != null}")
         if (data == null || projection != null) return START_NOT_STICKY
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val p = try { mpm.getMediaProjection(code, data) } catch (_: Exception) { null }
-        if (p == null) { stopSelf(); return START_NOT_STICKY }
+        val p = try { mpm.getMediaProjection(code, data) } catch (e: Throwable) {
+            Diag.logError("capture", "getMediaProjection 失败", e); null
+        }
+        if (p == null) {
+            RemoteService.instance?.notifyAll("err", "屏幕采集启动失败，请在手机上重新授权")
+            stopSelf(); return START_NOT_STICKY
+        }
         p.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { h.post { release() }; stopSelf() }
+            override fun onStop() {
+                Diag.log("capture", "MediaProjection 已停止（系统收回授权）")
+                h.post { releaseAll() }; stopSelf()
+            }
+            override fun onCapturedContentResize(width: Int, height: Int) {
+                Diag.log("capture", "被捕获内容尺寸变化 ${width}x$height")
+                h.post { capturedW = width; capturedH = height; reconfigure() }
+            }
+            override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+                Diag.log("capture", "被捕获内容可见性=$isVisible")
+                if (!isVisible) RemoteService.instance?.notifyAll("err", "被投屏的应用当前不可见，画面可能停住")
+            }
         }, h)
         projection = p
         instance = this
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(displayListener, h)
+        Diag.log("capture", "MediaProjection 已就绪")
         RemoteService.instance?.onCaptureChanged()
         return START_NOT_STICKY
     }
@@ -96,13 +119,13 @@ class CaptureService : Service() {
     private fun startForegroundCompat() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         val b = if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel("cap", "Screen streaming", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel("cap", getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
             Notification.Builder(this, "cap")
         } else @Suppress("DEPRECATION") Notification.Builder(this)
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = b.setSmallIcon(R.drawable.ic_cast)
             .setContentTitle("vitRemote")
-            .setContentText("Screen streaming ready")
+            .setContentText(getString(R.string.notif_ready))
             .setContentIntent(pi)
             .setOngoing(true)
             .build()
@@ -113,7 +136,7 @@ class CaptureService : Service() {
     override fun onDestroy() {
         instance = null
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displayListener)
-        h.post { release(); projection?.stop(); projection = null }
+        h.post { releaseAll(); try { projection?.stop() } catch (_: Throwable) {}; projection = null }
         thread.quitSafely()
         RemoteService.instance?.onCaptureChanged()
         super.onDestroy()
@@ -129,48 +152,93 @@ class CaptureService : Service() {
         try { codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) } catch (_: Exception) {}
     }
 
-    private fun release() {
-        display?.release(); display = null
-        try { codec?.stop() } catch (_: Exception) {}
-        codec?.release(); codec = null
-        surface?.release(); surface = null
+    /**
+     * Stop the encoder but KEEP the VirtualDisplay: on Android 14+ one MediaProjection
+     * token may call createVirtualDisplay() only once, so the display is created a
+     * single time and reused (resize + setSurface) for every encoder/size change.
+     */
+    private fun stopCodec() {
+        try { display?.setSurface(null) } catch (_: Throwable) {}
+        try { codec?.stop() } catch (_: Throwable) {}
+        try { codec?.release() } catch (_: Throwable) {}
+        codec = null
+        try { surface?.release() } catch (_: Throwable) {}
+        surface = null
         config = null
         curKey = ""
     }
 
+    private fun releaseAll() {
+        stopCodec()
+        try { display?.release() } catch (_: Throwable) {}
+        display = null
+        capturedW = 0; capturedH = 0
+    }
+
+    private fun failVideo(msg: String, e: Throwable?) {
+        if (e != null) Diag.logError("capture", msg, e) else Diag.log("capture", msg)
+        stopCodec()
+        RemoteService.instance?.onVideoFailed("视频编码失败，已切换到截图画面，连接保持")
+    }
+
     private fun reconfigure() {
         val p = projection ?: return
-        if (wantW <= 0) { release(); return }
-        val sz = DeviceInfo.screenSize(this)
-        // Encoders want multiples of 16
-        val tw = (minOf(wantW, sz.x) / 16 * 16).coerceAtLeast(160)
-        val th = (sz.y.toLong() * tw / sz.x).toInt() / 16 * 16
-        val key = "$tw:$th:$kbps:$fps"
-        if (key == curKey && codec != null) {
-            // Same encoder: just change bitrate on the fly if possible
-            return
+        if (wantW <= 0) { stopCodec(); return }
+        var newCodec: MediaCodec? = null
+        var newSurface: Surface? = null
+        try {
+            val sz = DeviceInfo.screenSize(this)
+            val srcW = if (capturedW > 0) capturedW else sz.x
+            val srcH = if (capturedH > 0) capturedH else sz.y
+            // Encoders want multiples of 16
+            val tw = (minOf(wantW, srcW) / 16 * 16).coerceAtLeast(160)
+            val th = ((srcH.toLong() * tw / srcW).toInt() / 16 * 16).coerceAtLeast(160)
+            val key = "$tw:$th:$kbps:$fps"
+            if (key == curKey && codec != null) return
+            if (codec != null && curKey.startsWith("$tw:$th:")) {
+                try {
+                    codec!!.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, kbps * 1000) })
+                    curKey = key
+                    return
+                } catch (e: Throwable) {
+                    Diag.logError("capture", "动态调整码率失败，改走重建编码器", e)
+                }
+            }
+            Diag.log("capture", "配置编码器 ${tw}x$th ${kbps}kbps ${fps}fps 源=${srcW}x$srcH 虚拟屏已存在=${display != null}")
+            val c = createEncoder(tw, th); newCodec = c
+            val s = c.createInputSurface(); newSurface = s
+            val oldCodec = codec; val oldSurface = surface
+            codec = c; surface = s; curKey = key; config = null
+            c.start()
+            val dpi = resources.displayMetrics.densityDpi
+            val d = display
+            if (d == null) {
+                // The one and only createVirtualDisplay() for this projection token
+                display = p.createVirtualDisplay(
+                    "vitRemote", tw, th, dpi,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, s, null, h
+                )
+                Diag.log("capture", "虚拟屏已创建 ${tw}x$th dpi=$dpi")
+            } else {
+                d.resize(tw, th, dpi)
+                d.setSurface(s)
+                Diag.log("capture", "虚拟屏复用 resize=${tw}x$th 并切换编码器 surface")
+            }
+            // Old encoder goes away only after the display points at the new surface
+            try { oldCodec?.stop() } catch (_: Throwable) {}
+            try { oldCodec?.release() } catch (_: Throwable) {}
+            try { oldSurface?.release() } catch (_: Throwable) {}
+        } catch (e: Throwable) {
+            // Never let an encoder/display failure crash the process or drop the socket
+            if (newCodec != null && newCodec !== codec) {
+                try { newCodec.stop() } catch (_: Throwable) {}
+                try { newCodec.release() } catch (_: Throwable) {}
+            }
+            if (newSurface != null && newSurface !== surface) {
+                try { newSurface.release() } catch (_: Throwable) {}
+            }
+            failVideo("编码器/虚拟屏配置失败", e)
         }
-        if (codec != null && curKey.startsWith("$tw:$th:")) {
-            try {
-                codec!!.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, kbps * 1000) })
-                curKey = key
-                return
-            } catch (_: Exception) {}
-        }
-        release()
-        val c = try { createEncoder(tw, th) } catch (e: Exception) {
-            RemoteService.instance?.notifyAll("err", "Video encoder error: ${e.message}")
-            return
-        }
-        codec = c
-        curKey = key
-        val s = c.createInputSurface()
-        surface = s
-        c.start()
-        display = p.createVirtualDisplay(
-            "vitRemote", tw, th, resources.displayMetrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, s, null, h
-        )
     }
 
     private fun createEncoder(w: Int, hh: Int): MediaCodec {
@@ -217,18 +285,35 @@ class CaptureService : Service() {
                         }
                     }
                     codec.releaseOutputBuffer(index, false)
-                } catch (_: IllegalStateException) {}
+                } catch (_: Throwable) {}
             }
 
             override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
-                h.post { if (codec === this@CaptureService.codec) { release(); reconfigure() } }
+                Diag.logError("capture", "编码器 onError", e)
+                h.post {
+                    if (codec !== this@CaptureService.codec) return@post
+                    stopCodec()
+                    if (codecRetries < 2) {
+                        codecRetries++
+                        Diag.log("capture", "编码器错误后第 $codecRetries 次重试（复用虚拟屏）")
+                        h.postDelayed({ reconfigure() }, 500)
+                    } else {
+                        failVideo("编码器连续出错，停止重试", null)
+                    }
+                }
             }
         }, h)
         try {
             c.configure(fmt(true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        } catch (_: Exception) {
-            c.reset()
-            c.configure(fmt(false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        } catch (e: Throwable) {
+            Diag.logError("capture", "编码器 Baseline 配置失败，尝试默认配置", e)
+            try {
+                c.reset()
+                c.configure(fmt(false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            } catch (e2: Throwable) {
+                try { c.release() } catch (_: Throwable) {}
+                throw e2
+            }
         }
         return c
     }
@@ -246,6 +331,9 @@ class CaptureService : Service() {
         msg[3] = (hh shr 8).toByte(); msg[4] = hh.toByte()
         System.arraycopy(csd, 0, msg, 5, csd.size)
         config = msg
+        codecRetries = 0
+        Diag.log("capture", "编码器配置就绪 ${w}x$hh")
+        RemoteService.instance?.onVideoOk()
         RemoteService.instance?.broadcastConfig(msg)
     }
 }

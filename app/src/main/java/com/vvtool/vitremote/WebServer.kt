@@ -25,7 +25,7 @@ class WebServer(
     interface Listener {
         fun onOpen(c: Client)
         fun onText(c: Client, msg: String)
-        fun onClose(c: Client)
+        fun onClose(c: Client, reason: String)
     }
 
     // Gzip the page once at startup to save bandwidth
@@ -89,7 +89,8 @@ class WebServer(
             if (path == "/ws" && key != null) {
                 val k = query.split('&').firstOrNull { it.startsWith("k=") }?.substring(2)
                 if (k != pin) {
-                    respond(out, "401 Unauthorized", "text/plain", "Wrong PIN".toByteArray())
+                    Diag.log("client", "PIN 不正确，拒绝连接 ${s.inetAddress?.hostAddress}")
+                    respond(out, "401 Unauthorized", "text/plain; charset=utf-8", "PIN 不正确".toByteArray())
                     return s.close()
                 }
                 val accept = Base64.encodeToString(
@@ -102,12 +103,20 @@ class WebServer(
                         "Sec-WebSocket-Accept: $accept\r\n\r\n").toByteArray()
                 )
                 out.flush()
-                s.soTimeout = 0
+                // Heartbeat: the page pings every few seconds; silence means it is gone
+                s.soTimeout = 60000
                 val c = Client(s, out)
                 clients.add(c)
                 listener.onOpen(c)
-                try { wsLoop(c, inp) } finally {
-                    clients.remove(c); c.close(); listener.onClose(c)
+                var reason = "连接结束"
+                try { reason = wsLoop(c, inp) } catch (e: Exception) {
+                    reason = when (e) {
+                        is java.net.SocketTimeoutException -> "心跳超时（60 秒无数据）"
+                        is EOFException -> "对方关闭连接"
+                        else -> "${e.javaClass.simpleName}: ${e.message}"
+                    }
+                } finally {
+                    clients.remove(c); c.close(); listener.onClose(c, reason)
                 }
             } else if (path == "/" || path == "/index.html") {
                 val gz = headers["accept-encoding"]?.contains("gzip") == true
@@ -145,7 +154,7 @@ class WebServer(
         }
     }
 
-    private fun wsLoop(c: Client, inp: InputStream) {
+    private fun wsLoop(c: Client, inp: InputStream): String {
         val hdr = ByteArray(8)
         val mask = ByteArray(4)
         while (true) {
@@ -160,14 +169,14 @@ class WebServer(
                 readFully(inp, hdr, 8)
                 len = 0; for (i in 0 until 8) len = (len shl 8) or (hdr[i].toLong() and 0xFF)
             }
-            if (len > 1_000_000) return
+            if (len > 1_000_000) return "消息过大"
             if (masked) readFully(inp, mask, 4)
             val data = ByteArray(len.toInt())
             readFully(inp, data, data.size)
             if (masked) for (i in data.indices) data[i] = (data[i].toInt() xor mask[i and 3].toInt()).toByte()
             when (op) {
                 0x1 -> listener.onText(c, String(data, Charsets.UTF_8))
-                0x8 -> { c.sendFrame(0x8, ByteArray(0)); return }
+                0x8 -> { c.sendFrame(0x8, ByteArray(0)); return "网页主动关闭" }
                 0x9 -> c.sendFrame(0xA, data)
             }
         }

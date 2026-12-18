@@ -1,0 +1,83 @@
+name: 构建与发布
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+      - name: 配置 Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: 配置 Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - name: 配置 Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2 build-tools;37.0.0'
+      - name: 准备签名密钥
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo '缺少签名 Secret: KEYSTORE_BASE64' >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.p12"
+      - name: 构建 release
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export KEYSTORE_FILE="$RUNNER_TEMP/release.p12"
+          ./gradlew :app:assembleRelease --stacktrace
+      - name: 验证签名
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "APK=$APK"
+          ls -lh "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$APK" | grep -E "package:|targetSdkVersion|ACCESS_LOCAL_NETWORK" || true
+      - name: 发布 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          cp "$APK" "vitRemote-$VERSION.apk"
+          cat > release-notes.md <<'NOTES'
+          - 适配 Android 17：本地网络权限，修复授权后断开（虚拟屏复用+防崩+截图回退）
+          - App 与网页全简体中文，网页自动重连、中文输入
+          - 包名独立可与原版共存，带可复制诊断日志
+          NOTES
+          gh release create "$GITHUB_REF_NAME" "vitRemote-$VERSION.apk" \
+            --title "vitRemote $GITHUB_REF_NAME" \
+            --notes-file release-notes.md
+      - name: 清理签名密钥
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.p12"

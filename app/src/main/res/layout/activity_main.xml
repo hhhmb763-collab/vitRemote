@@ -88,7 +88,7 @@
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="New PIN"
+                        android:text="@string/new_pin"
                         android:textColor="?attr/colorOnPrimaryContainer" />
                 </LinearLayout>
             </LinearLayout>
@@ -97,7 +97,7 @@
         <!-- Permissions -->
         <TextView
             style="@style/Section"
-            android:text="Permissions" />
+            android:text="@string/section_permissions" />
 
         <com.google.android.material.card.MaterialCardView
             style="?attr/materialCardViewFilledStyle"
@@ -116,10 +116,33 @@
 
                     <TextView
                         style="@style/RowLabel"
-                        android:text="Accessibility" />
+                        android:text="@string/perm_accessibility" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnA11y"
+                        style="?attr/materialButtonTonalStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="6dp"
+                    android:text="@string/a11y_hint"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <LinearLayout
+                    android:id="@+id/rowLocalNet"
+                    style="@style/Row">
+
+                    <TextView
+                        style="@style/RowLabel"
+                        android:text="@string/perm_local_network" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnLocalNet"
                         style="?attr/materialButtonTonalStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
@@ -129,7 +152,7 @@
 
                     <TextView
                         style="@style/RowLabel"
-                        android:text="Screen capture" />
+                        android:text="@string/perm_screen_capture" />
 
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/swCapture"
@@ -143,7 +166,7 @@
 
                     <TextView
                         style="@style/RowLabel"
-                        android:text="Screen lock" />
+                        android:text="@string/perm_screen_lock" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnAdmin"
@@ -156,7 +179,7 @@
 
                     <TextView
                         style="@style/RowLabel"
-                        android:text="Unrestricted battery" />
+                        android:text="@string/perm_battery" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnBattery"
@@ -170,7 +193,7 @@
         <!-- Server -->
         <TextView
             style="@style/Section"
-            android:text="Server" />
+            android:text="@string/section_server" />
 
         <com.google.android.material.card.MaterialCardView
             style="?attr/materialCardViewFilledStyle"
@@ -189,7 +212,7 @@
 
                     <TextView
                         style="@style/RowLabel"
-                        android:text="Web server" />
+                        android:text="@string/server_web" />
 
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/swServer"
@@ -201,7 +224,7 @@
 
                     <TextView
                         style="@style/RowLabel"
-                        android:text="Port" />
+                        android:text="@string/server_port" />
 
                     <EditText
                         android:id="@+id/port"
@@ -222,7 +245,7 @@
         <!-- Device -->
         <TextView
             style="@style/Section"
-            android:text="Device" />
+            android:text="@string/section_device" />
 
         <com.google.android.material.card.MaterialCardView
             style="?attr/materialCardViewFilledStyle"
@@ -238,5 +261,33 @@
                 android:paddingHorizontal="20dp"
                 android:paddingVertical="10dp" />
         </com.google.android.material.card.MaterialCardView>
+
+        <!-- Diagnostics -->
+        <TextView
+            style="@style/Section"
+            android:text="@string/section_diag" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnDiag"
+                style="?attr/materialButtonTonalStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:text="@string/diag_view" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnDiagCopy"
+                style="?attr/materialButtonTonalStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/diag_copy" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>
