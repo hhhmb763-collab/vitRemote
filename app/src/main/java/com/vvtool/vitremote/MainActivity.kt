@@ -325,6 +325,13 @@ class MainActivity : AppCompatActivity() {
             applyStreamUi()
         }
 
+        findViewById<MaterialSwitch>(R.id.swGameCompat).apply {
+            isChecked = prefs.gameCompat
+            setOnCheckedChangeListener { _, on ->
+                prefs.gameCompat = on
+                if (on) RemoteService.instance?.setCursorEnabled(false)
+            }
+        }
         findViewById<MaterialSwitch>(R.id.swCursor).setOnCheckedChangeListener { _, on ->
             if (streamUiUpdating) return@setOnCheckedChangeListener
             val svc = RemoteService.instance

@@ -411,6 +411,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                 "setKbps" to prefs.streamKbps,
                 "aspectLock" to prefs.aspectLock,
                 "cursorOn" to prefs.showCursor,
+                "gameCompat" to prefs.gameCompat,
                 "cursorSize" to prefs.cursorSize,
                 "cursorColor" to prefs.cursorColor,
                 "actW" to (cs?.actW ?: 0),
@@ -565,20 +566,32 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
 
     private fun nums(s: String) = s.split(',').map { it.trim().toInt() }
 
+    /** Game-compat coordinate clamp: keep taps off the edge gesture zones. */
+    private fun clampCompat(v: Int) =
+        if (prefs.gameCompat) v.coerceIn(150, 9850) else v.coerceIn(0, 10000)
+
     private fun rootTap(x: Int, y: Int): Boolean {
         if (!rootActive()) return false
         val sz = DeviceInfo.screenSize(this)
-        return RootShell.tap(px(x, sz.x), px(y, sz.y))
+        val cx = clampCompat(x); val cy = clampCompat(y)
+        // Compat: same-point swipe with a human-like 70..130 ms press instead
+        // of `input tap` (near-zero duration synthetic touch).
+        val ok = if (prefs.gameCompat) {
+            val ms = 70 + (SystemClock.uptimeMillis() % 61).toInt()
+            Diag.log("control", "点击 通道=Root(兼容) 坐标=$cx,$cy 时长=${ms}ms")
+            RootShell.swipe(px(cx, sz.x), px(cy, sz.y), px(cx, sz.x), px(cy, sz.y), ms)
+        } else RootShell.tap(px(cx, sz.x), px(cy, sz.y))
+        return ok
     }
 
     private fun rootSwipe(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int): Boolean {
         if (!rootActive()) return false
         val sz = DeviceInfo.screenSize(this)
-        return RootShell.swipe(px(x1, sz.x), px(y1, sz.y), px(x2, sz.x), px(y2, sz.y), ms)
+        return RootShell.swipe(px(clampCompat(x1), sz.x), px(clampCompat(y1), sz.y), px(clampCompat(x2), sz.x), px(clampCompat(y2), sz.y), ms)
     }
 
     private fun tapLegacy(x: Int, y: Int) {
-        if (!rootTap(x, y)) gesture10000(x, y, x, y, 40, easeIn = false) {}
+        if (!rootTap(x, y)) gesture10000(x, y, x, y, 80, easeIn = false) {}
     }
 
     private fun longLegacy(x: Int, y: Int) {
@@ -629,7 +642,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                 typedText = null
 
             fun xi(name: String): Int? =
-                if (o.has(name)) o.optInt(name).coerceIn(0, 10000) else null
+                if (o.has(name)) clampCompat(o.optInt(name)) else null
             fun msOf(def: Int): Int = o.optInt("ms", def).coerceIn(16, 5000)
             fun needXY(): Pair<Int, Int>? {
                 val x = xi("x"); val y = xi("y")
@@ -643,6 +656,17 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
             }
             // Gesture with ack from the dispatch callback; root swipe as fallback
             fun gestureAck(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int, easeIn: Boolean, okMsg: String) {
+                if (prefs.gameCompat) {
+                    Diag.log("control", "手势 通道=Root优先(兼容) 坐标=$x1,$y1->$x2,$y2 时长=${ms}ms")
+                    bg.post {
+                        if (rootSwipe(x1, y1, x2, y2, ms)) done(Res(true, okMsg, CH_ROOT))
+                        else gesture10000(x1, y1, x2, y2, ms, easeIn) { ok ->
+                            done(if (ok) Res(true, okMsg, CH_A11Y)
+                                 else Res(false, "手势执行失败（被系统取消）", CH_A11Y))
+                        }
+                    }
+                    return
+                }
                 gesture10000(x1, y1, x2, y2, ms, easeIn) { ok ->
                     if (ok) done(Res(true, okMsg, CH_A11Y))
                     else bg.post { // root fallback is synchronous; keep it off the main thread
@@ -657,7 +681,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                 "tap" -> {
                     val (x, y) = needXY() ?: return
                     if (rootTap(x, y)) done(Res(true, "已点击", CH_ROOT))
-                    else gestureAck(x, y, x, y, 40, false, "已点击")
+                    else gestureAck(x, y, x, y, 80, false, "已点击")
                 }
                 "long" -> {
                     val (x, y) = needXY() ?: return
@@ -751,11 +775,13 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                     else done(comboAct(keys))
                 }
                 "ui" -> {
+                    if (prefs.gameCompat) { done(Res(false, "游戏兼容模式已停用界面文字读取", CH_SYS)); return }
                     val data = uiData()
                     if (data == null) done(Res(false, "读不到当前界面（窗口可能不可见）", CH_A11Y))
                     else done(Res(true, "已读取界面文字", CH_A11Y), data)
                 }
                 "find" -> {
+                    if (prefs.gameCompat) { done(Res(false, "游戏兼容模式已停用界面文字读取", CH_SYS)); return }
                     val s = o.optString("s")
                     if (s.isEmpty()) { done(Res(false, "查找文字为空", CH_SYS)); return }
                     val (nodes, count) = findData(s)
@@ -763,11 +789,13 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                         JSONObject().put("count", count).put("nodes", nodes).put("matches", nodes))
                 }
                 "tapText" -> {
+                    if (prefs.gameCompat) { done(Res(false, "游戏兼容模式已停用界面文字读取", CH_SYS)); return }
                     val s = o.optString("s")
                     if (s.isEmpty()) { done(Res(false, "查找文字为空", CH_SYS)); return }
                     tapTextAct(s) { r -> done(r) }
                 }
                 "waitText" -> {
+                    if (prefs.gameCompat) { done(Res(false, "游戏兼容模式已停用界面文字读取", CH_SYS)); return }
                     val s = o.optString("s")
                     if (s.isEmpty()) { done(Res(false, "查找文字为空", CH_SYS)); return }
                     val timeout = o.optInt("timeoutMs", 10000).coerceIn(0, 30000)
@@ -793,6 +821,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                     }
                 }
                 "scrollText" -> {
+                    if (prefs.gameCompat) { done(Res(false, "游戏兼容模式已停用界面文字读取", CH_SYS)); return }
                     val s = o.optString("s")
                     if (s.isEmpty()) { done(Res(false, "查找文字为空", CH_SYS)); return }
                     val max = o.optInt("max", 10).coerceIn(1, 30)
@@ -875,6 +904,15 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                 "streamSet" -> {
                     val (r, data) = streamSet(c, o)
                     done(r, data)
+                }
+                "gameCompat" -> {
+                    val on = if (o.has("on")) o.optBoolean("on", prefs.gameCompat) else prefs.gameCompat
+                    prefs.gameCompat = on
+                    if (on) setCursorEnabled(false)
+                    Diag.log("control", "游戏兼容模式" + if (on) "已开启（Root单笔输入/停控件树/隐光标）" else "已关闭")
+                    done(Res(true, if (on) "游戏兼容已开启：点击走Root单笔输入，停用控件树与悬浮光标" else "游戏兼容已关闭", CH_SYS),
+                        JSONObject().put("gameCompat", prefs.gameCompat).put("rootAvail", RootShell.available))
+                    server?.clients?.forEach { if (it !== c) it.send(info(it)) }
                 }
                 "cursor" -> {
                     val show = if (o.has("show")) o.optBoolean("show", prefs.showCursor)
@@ -1775,7 +1813,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
      *  2 long-press/drag, 3 hide). No ack, no log; updates are coalesced
      *  onto the main thread, latest position wins. */
     private fun onCursor(arg: String) {
-        if (!prefs.showCursor) return
+        if (!prefs.showCursor || prefs.gameCompat) return
         val p = arg.split(',')
         if (p.size < 2) return
         val x = p[0].trim().toIntOrNull() ?: return
@@ -2154,7 +2192,38 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         pumpGestureQueue()
     }
 
+    // Game-compat real-time touch: buffer down/move/up and replay as ONE
+    // root input swipe (or one accessibility stroke) on release, instead of
+    // continued gesture segments, which some games/mini-programs treat as
+    // synthetic-touch automation and exit on.
+    private var cDownX = -1; private var cDownY = -1
+    private var cLastX = -1; private var cLastY = -1
+    private var cDownAt = 0L
+
+    private fun touchCompat(kind: Int, x0: Int, y0: Int) {
+        val x = clampCompat(x0); val y = clampCompat(y0)
+        when (kind) {
+            0 -> { cDownX = x; cDownY = y; cLastX = x; cLastY = y; cDownAt = SystemClock.uptimeMillis() }
+            1 -> if (cDownX >= 0) { cLastX = x; cLastY = y }
+            2 -> {
+                if (cDownX < 0) return
+                val sx = cDownX; val sy = cDownY; cDownX = -1
+                val held = (SystemClock.uptimeMillis() - cDownAt).toInt()
+                val dist = hypot((x - sx).toFloat(), (y - sy).toFloat())
+                val ms = if (dist < 120) (70 + (SystemClock.uptimeMillis() % 61).toInt()).coerceAtLeast(minOf(held, 400))
+                         else held.coerceIn(90, 3000)
+                Diag.log("control", "实时触摸(兼容) 坐标=$sx,$sy->$x,$y 时长=${ms}ms 通道=" +
+                    if (rootActive()) "Root" else "无障碍单笔")
+                bg.post {
+                    if (!rootSwipe(sx, sy, x, y, ms))
+                        gesture10000(sx, sy, x, y, ms, easeIn = false) {}
+                }
+            }
+        }
+    }
+
     private fun touch(kind: Int, x: Int, y: Int) = main.post {
+        if (prefs.gameCompat) { touchCompat(kind, x, y); return@post }
         if (Build.VERSION.SDK_INT < 26) return@post
         val sz = DeviceInfo.screenSize(this)
         val px = x.coerceIn(0, 10000) * (sz.x - 1) / 10000f
@@ -2231,7 +2300,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
         // Cap velocity (~4 px/ms) so fast mouse jumps do not become flings
         if (dist > 0) dur = maxOf(dur, (dist / 4).toLong().coerceIn(16, 300))
         // Final segment gets a floor duration: taps register, drags end gently
-        if (gUp) dur = maxOf(dur, 50)
+        if (gUp) dur = maxOf(dur, 70)
         val s = gStroke!!.continueStroke(path, 0, dur, !gUp)
         val wasUp = gUp
         if (gUp) gActive = false

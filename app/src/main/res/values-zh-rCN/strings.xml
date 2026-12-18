@@ -118,6 +118,7 @@
     <string name="stream_auto_value">自动</string>
     <string name="stream_kbps_auto_value">码率自动（约 %1$d kbps）</string>
     <string name="cursor_show">手机悬浮光标</string>
+    <string name="game_compat">游戏兼容（Root单笔点击）</string>
     <string name="cursor_hint">在手机屏幕上显示网页鼠标位置（视频里也能看到，截图时自动隐藏）。默认关闭，也可在网页里开关；5 秒无移动或无网页连接时自动隐藏。</string>
     <string name="cursor_size">光标大小</string>
     <string name="cursor_color">光标颜色</string>

@@ -118,6 +118,7 @@
     <string name="stream_auto_value">automatic</string>
     <string name="stream_kbps_auto_value">bitrate automatic (about %1$d kbps)</string>
     <string name="cursor_show">Floating cursor on phone</string>
+    <string name="game_compat">Game compatibility (root single-stroke taps)</string>
     <string name="cursor_hint">Shows where the web mouse is on the phone screen (also visible in the video, hidden in screenshots). Off by default; can also be toggled from the web page. Hides itself after 5 s without movement or when no page is connected.</string>
     <string name="cursor_size">Cursor size</string>
     <string name="cursor_color">Cursor colour</string>

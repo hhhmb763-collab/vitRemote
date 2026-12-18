@@ -235,6 +235,7 @@ button.confirming{background:var(--error)!important;color:#fff!important}
    <p class="plain" id="game-mode" data-testid="game-mode" aria-live="polite">游戏模式：关 · 键盘映射：关（普通打字转发开）</p>
    <div class="row">
     <button id="btn-game-mode" data-testid="btn-game-mode" aria-label="开启或关闭游戏模式" aria-pressed="false">开启游戏模式</button>
+    <button id="btn-game-compat" data-testid="btn-game-compat" aria-label="开启或关闭游戏兼容模式" aria-pressed="false">游戏兼容：关</button>
     <label>低延迟预设 <select id="game-preset" data-testid="game-preset" aria-label="游戏低延迟预设档位">
      <option value="smooth">流畅优先 480宽 · 800kbps · 60fps</option>
      <option value="balanced">均衡 720宽 · 1800kbps · 60fps</option>
@@ -244,6 +245,7 @@ button.confirming{background:var(--error)!important;color:#fff!important}
    </div>
    <p id="game-perf" data-testid="game-perf" aria-live="off">— fps · — ms</p>
    <p>开启后按预设走现有 V 画质通道，并关闭界面文字自动刷新（日志本无自动刷新，游戏模式下也不会自动拉取）。横屏时画面按手机宽高比占满可用宽度，右侧面板可用右上角「状态/智能体」收起。游戏模式下主页 / 多任务 / 电源按钮需二次确认（第一次变「确认？」，3 秒内再点才执行），防误触。</p>
+   <p>游戏兼容（默认关）：个别游戏/小程序（如微信欢乐斗地主）对局点击闪退时开启。点击改走 Root 单笔输入（需先开 Root 增强），停用界面文字读取与悬浮光标，坐标避开边缘手势区。仍闪退说明游戏检测无障碍服务本身，可在手机设置关闭本应用无障碍后只用 Root 控制（画面走屏幕采集不受影响；界面文字、截图回退、文本填字不可用）。</p>
    <h3>拖拽</h3>
    <div class="row">
     <label>拖拽模式 <select id="game-drag-mode" data-testid="game-drag-mode" aria-label="拖拽模式">
@@ -366,6 +368,7 @@ button.confirming{background:var(--error)!important;color:#fff!important}
     <summary>JS API 用法（window.vitRemote）</summary>
     <p>坐标都是百分比 0–100。除 state() 同步返回外，其余都返回 Promise，resolve 为服务端 ack：{ok, m 中文说明, ch 通道, data}；失败也 resolve（ok=false），不抛异常（screenshot 失败除外）。先看 <code>vitRemote.state()</code> 判断是否已连接，state 不含 PIN。</p>
     <pre>vitRemote.state()               // 连接/屏幕/锁屏/前台/Root/画质/版本/悬浮光标 cursorOn/是否有新版等（不含 PIN）
+await vitRemote.gameCompat(true) // 游戏兼容开（默认关）：Root单笔点击/停控件树/隐光标
 await vitRemote.cursor(true)    // 手机悬浮光标开（默认关），cursor(false) 关；开启后鼠标在画面区移动跟随
 await vitRemote.tap(50, 50)     // 点击
 await vitRemote.longPress(50, 50, 600)
@@ -437,7 +440,7 @@ let lastError='',lastAck=null,lastFps=0,lastKbps=0,lastLatency=null,lastFrameAt=
 let snackErrAt=0;
 /* 游戏模式状态（先声明，stream/键盘等早期代码要引用；映射方案在游戏模块加载） */
 const lsGet=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}};
-let gameMode=false,keymapOn=false;
+let gameMode=false,keymapOn=false,gameCompat=false;
 let gamePreset=['smooth','balanced','quality'].includes(lsGet('vitGamePreset',''))?lsGet('vitGamePreset',''):'smooth';
 let gameDragMode=lsGet('vitGameDragMode','follow')=='pick'?'pick':'follow';
 let gameSensitivity=Math.min(2,Math.max(.5,parseFloat(lsGet('vitGameSensitivity','1'))||1));
@@ -454,7 +457,7 @@ function updateMainStatus(){$('main-status').textContent=$('stt').textContent+' 
    服务端回 {"t":"ack","id":..,"ok":bool,"m":"中文","ch":"无障碍|Root|系统","data":{}}。
    sendCmd 永远 resolve 一个 ack 对象（失败 ok=false），不 reject、不排队。 */
 let cmdSeq=0;const pending=new Map();
-const ACT_CN={tap:'点击',long:'长按',drag:'拖拽',swipe:'滑动',pinch:'双指缩放',global:'系统键',volume:'音量',power:'电源',wake:'唤醒',text:'发送文本',backspace:'退格',enter:'回车',key:'按键',combo:'组合键',ui:'读取界面',find:'查找文字',tapText:'按文字点击',waitText:'等待文字',scrollText:'滚动查找',clipGet:'读取剪贴板',clipSet:'写入剪贴板',shot:'截图',audio:'音频开关',cursor:'悬浮光标开关',keyframe:'请求关键帧',openUpload:'打开上传文件',diag:'诊断日志',info:'刷新状态',wait:'等待',dragPath:'路径拖拽',multiTouch:'多指触控',hold:'按住',streamSet:'画质设置'};
+const ACT_CN={tap:'点击',long:'长按',drag:'拖拽',swipe:'滑动',pinch:'双指缩放',global:'系统键',volume:'音量',power:'电源',wake:'唤醒',text:'发送文本',backspace:'退格',enter:'回车',key:'按键',combo:'组合键',ui:'读取界面',find:'查找文字',tapText:'按文字点击',waitText:'等待文字',scrollText:'滚动查找',clipGet:'读取剪贴板',clipSet:'写入剪贴板',shot:'截图',audio:'音频开关',cursor:'悬浮光标开关',keyframe:'请求关键帧',openUpload:'打开上传文件',diag:'诊断日志',info:'刷新状态',wait:'等待',dragPath:'路径拖拽',multiTouch:'多指触控',hold:'按住',streamSet:'画质设置',gameCompat:'游戏兼容开关'};
 function showAck(ack,action){
  lastAck=ack;
  const name=ACT_CN[action]||action||'指令';
@@ -1291,6 +1294,7 @@ function showInfo(d){
  $('field-strong-pin').textContent=yn(d.strongPin);
  if(!audioPending&&Date.now()>audioGraceUntil&&d.audioOn!=null&&!!d.audioOn!=audioOn)setAudioUI(!!d.audioOn);
  if(!cursorTogglePending&&Date.now()>cursorGraceUntil&&d.cursorOn!=null&&!!d.cursorOn!=cursorOn)setCursorUI(!!d.cursorOn); // App 端改了网页跟随
+ if(d.gameCompat!=null&&!!d.gameCompat!=gameCompat)setCompatUI(!!d.gameCompat);
  $('screen-off').style.display=d.screenOn===false?'flex':'none';
  const uh=$('update-hint');
  if(d.updateAvailable){
@@ -1706,6 +1710,8 @@ function setGameMode(on){
  stream();updateModeStatus();layoutOverlay();updateGamePerf();
 }
 $('btn-game-mode').addEventListener('click',()=>setGameMode(!gameMode));
+function setCompatUI(on){gameCompat=!!on;$('btn-game-compat').textContent='游戏兼容：'+(gameCompat?'开':'关');$('btn-game-compat').setAttribute('aria-pressed',gameCompat)}
+$('btn-game-compat').addEventListener('click',async()=>{const ack=await sendCmd('gameCompat',{on:!gameCompat});if(ack&&ack.ok)setCompatUI(ack.data&&ack.data.gameCompat);snack(ack?ack.m:'无回应')});
 $('game-preset').value=gamePreset;
 $('game-preset').addEventListener('change',e=>{
  if(e.target.value=='custom')return;
@@ -2137,6 +2143,7 @@ window.vitRemote={
  clipboardSet:s=>clipSet(String(s==null?'':s)),
  wake:()=>sendCmd('wake'),
  cursor:show=>requestCursorShow(show===undefined?!cursorOn:show), // Promise ack，ack.data.cursorOn 为手机端状态
+ gameCompat:async on=>{const ack=await sendCmd('gameCompat',{on:on===undefined?!gameCompat:!!on});if(ack&&ack.ok)setCompatUI(ack.data&&ack.data.gameCompat);return ack},
  refreshLog:()=>refreshLog(),
  keyframe:()=>sendCmd('keyframe'),
  send:(action,params)=>sendCmd(action,params), // 原始指令，坐标 0..10000

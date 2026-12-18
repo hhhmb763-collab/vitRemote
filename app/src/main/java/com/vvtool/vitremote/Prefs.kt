@@ -101,6 +101,14 @@ class Prefs(ctx: Context) {
 
     /** Floating mouse cursor on the phone screen (default off, as in
      *  v1.0.2 which had no cursor). Toggled from the app or the web page. */
+    /** Game compatibility mode (default off): clicks go through the root
+     *  input channel as single strokes instead of accessibility continued
+     *  gesture segments, UI-tree reading and the floating cursor are off.
+     *  Some games/mini-programs exit on synthetic accessibility touches. */
+    var gameCompat: Boolean
+        get() = sp.getBoolean("game_compat", false)
+        set(v) = sp.edit().putBoolean("game_compat", v).apply()
+
     var showCursor: Boolean
         get() = sp.getBoolean("show_cursor", false)
         set(v) = sp.edit().putBoolean("show_cursor", v).apply()

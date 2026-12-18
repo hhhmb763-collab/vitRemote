@@ -630,7 +630,19 @@
                         android:layout_height="wrap_content" />
                 </LinearLayout>
 
-                <LinearLayout style="@style/Row">
+                                <LinearLayout style="@style/Row">
+
+                    <TextView
+                        style="@style/RowLabel"
+                        android:text="@string/game_compat" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/swGameCompat"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+<LinearLayout style="@style/Row">
 
                     <TextView
                         style="@style/RowLabel"
