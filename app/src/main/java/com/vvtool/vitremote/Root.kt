@@ -138,11 +138,15 @@ object RootShell {
      * serialized every queued tap behind the previous one. The ack for
      * these honestly says "已发送". Output is discarded so no stale lines
      * pollute the marker protocol of synchronous exec().
+     * NOT backgrounded with &: parallel input processes raced each other,
+     * multi-card tap sequences interleaved and toggled selections off.
+     * Queued in the resident shell they run strictly in order; the write
+     * itself still returns immediately so ack stays fast.
      */
     fun execAsync(cmd: String): Boolean = synchronized(lock) {
         if (!ensure()) return false
         return try {
-            stdin!!.write("($cmd) >/dev/null 2>&1 &\n"); stdin!!.flush()
+            stdin!!.write("($cmd) >/dev/null 2>&1\n"); stdin!!.flush()
             true
         } catch (e: Throwable) {
             Diag.logError("控制", "root 异步命令写入失败", e)

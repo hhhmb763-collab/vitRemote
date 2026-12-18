@@ -722,7 +722,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
                     if (pts == null || pts.size !in 1..64) {
                         done(Res(false, "tapMany 需要 points 数组（1..64 个点）", CH_SYS)); return
                     }
-                    val gap = o.optInt("intervalMs", 60).coerceIn(0, 2000)
+                    val gap = o.optInt("intervalMs", 120).coerceIn(0, 2000)
                     val ms = o.optInt("ms", 80).coerceIn(30, 1000)
                     val clamped = pts.map { clampCompat(it.first) to clampCompat(it.second) }
                     val sz = DeviceInfo.screenSize(this@RemoteService)

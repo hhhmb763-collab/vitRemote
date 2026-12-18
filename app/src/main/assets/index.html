@@ -338,7 +338,7 @@ button.confirming{background:var(--error)!important;color:#fff!important}
    </div>
    <div class="row">
     <label>多点连点 <input id="agent-points" data-testid="agent-points" type="text" placeholder="如 30,80 40,80 50,80（百分比）" aria-label="多点连点坐标列表"></label>
-    <label>间隔ms <input id="agent-gap" data-testid="agent-gap" type="number" min="0" max="2000" value="60" aria-label="连点间隔毫秒"></label>
+    <label>间隔ms <input id="agent-gap" data-testid="agent-gap" type="number" min="0" max="2000" value="120" aria-label="连点间隔毫秒"></label>
     <button id="btn-agent-tap-many" data-testid="btn-agent-tap-many" aria-label="连续点击多点">连续点击</button>
    </div>
    <div class="row">
@@ -1558,7 +1558,7 @@ $('btn-agent-tap-many').addEventListener('click',()=>{
  const pts=$('agent-points').value.trim().split(/[\s;]+/).filter(Boolean)
   .map(t=>t.split(',').map(Number)).filter(a=>a.length>=2&&a.every(Number.isFinite));
  if(!pts.length){snack('多点坐标格式：30,80 40,80 50,80');return}
- vitRemote.tapMany(pts,{intervalMs:+$('agent-gap').value||60});
+ vitRemote.tapMany(pts,{intervalMs:+$('agent-gap').value||120});
 });
 $('btn-agent-long').addEventListener('click',()=>vitRemote.longPress(+$('agent-x').value,+$('agent-y').value));
 $('btn-swipe-up').addEventListener('click',()=>vitRemote.swipe('up'));
@@ -2224,7 +2224,7 @@ window.vitRemote={
   const pts=points.map(pt=>Array.isArray(pt)?[pct(pt[0]),pct(pt[1])]:[pct(pt&&pt.x),pct(pt&&pt.y)]);
   const last=points[points.length-1];
   markClick([clampPct(Array.isArray(last)?last[0]:last.x),clampPct(Array.isArray(last)?last[1]:last.y)]);
-  return sendCmd('tapMany',{points:pts,intervalMs:(opts&&opts.intervalMs)!=null?opts.intervalMs:60,
+  return sendCmd('tapMany',{points:pts,intervalMs:(opts&&opts.intervalMs)!=null?opts.intervalMs:120,
    ms:(opts&&opts.ms)||80});
  },
  longPress:(x,y,ms)=>{setCursor(x,y);return sendCmd('long',{x:pct(x),y:pct(y),ms:ms||600})},
