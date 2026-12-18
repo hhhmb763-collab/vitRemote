@@ -53,4 +53,11 @@
     <string name="diag_clear">Clear log</string>
     <string name="diag_cleared">Log cleared</string>
     <string name="diag_export_failed">Log export failed</string>
+    <string name="perm_root">Root enhancement</string>
+    <string name="root_hint">Optional: one-tap grants (no screen-capture dialog), auto-enable accessibility, steadier input. Root only runs fixed commands; the web page still needs the PIN and stays on your LAN. Turning it off only stops the root input channel; granted permissions stay.</string>
+    <string name="root_off">Off</string>
+    <string name="root_granted">Granted</string>
+    <string name="root_denied">Denied</string>
+    <string name="root_none">No root</string>
+    <string name="root_working">Working…</string>
 </resources>

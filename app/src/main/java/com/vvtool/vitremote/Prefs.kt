@@ -16,6 +16,10 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("enabled", true)
         set(v) = sp.edit().putBoolean("enabled", v).apply()
 
+    var rootEnabled: Boolean
+        get() = sp.getBoolean("root", false)
+        set(v) = sp.edit().putBoolean("root", v).apply()
+
     val pin: String
         get() = sp.getString("pin", null) ?: newPin()
 

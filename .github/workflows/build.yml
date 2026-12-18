@@ -74,6 +74,7 @@ jobs:
           - 适配 Android 17：本地网络权限，修复授权后断开（虚拟屏复用+防崩+截图回退）
           - App 与网页全简体中文，网页自动重连、中文输入
           - 网页智能体控制面板与 JS API，可读状态和诊断日志
+          - 可选 Root 增强：一键授权免弹窗、输入更稳
           - 包名独立可与原版共存
           NOTES
           gh release create "$GITHUB_REF_NAME" "vitRemote-$VERSION.apk" \

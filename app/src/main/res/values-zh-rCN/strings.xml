@@ -53,4 +53,11 @@
     <string name="diag_clear">清空日志</string>
     <string name="diag_cleared">日志已清空</string>
     <string name="diag_export_failed">日志导出失败</string>
+    <string name="perm_root">Root 增强</string>
+    <string name="root_hint">可选：一键授权免屏幕授权弹窗、自动开无障碍、输入更稳。root 只执行固定命令，网页仍需 PIN 且仅局域网可达。关开关只停用 root 输入通道，不撤销已授权限。</string>
+    <string name="root_off">未开启</string>
+    <string name="root_granted">已授权</string>
+    <string name="root_denied">被拒绝</string>
+    <string name="root_none">无 root</string>
+    <string name="root_working">处理中…</string>
 </resources>

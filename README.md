@@ -264,3 +264,8 @@ Released under the [MIT License](LICENSE). You may use, modify and distribute th
 provided the copyright notice and license text are included in all copies or substantial portions.
 
 *Android is a trademark of Google LLC. This project is not affiliated with or endorsed by Google.*
+
+
+## Root 增强（可选，默认关）
+
+在 App「权限」区打开「Root 增强」后，才会请求 `su`。它只执行固定命令：给本应用授予本地网络/通知权限、`appops set … PROJECT_MEDIA allow` 免屏幕授权弹窗、电池白名单、自动启用本应用无障碍服务（保留你已有的其他无障碍服务）；输入走 `input tap/swipe/keyevent` 固定模板，坐标/按键/文本都严格校验，网页内容不能拼成任意 shell 命令。中文文本回退无障碍填字，实时拖拽仍走无障碍。关开关只停用 root 输入通道，不撤销已授权限。网页仍需 PIN、仅局域网可达，root 不放宽任何访问范围。无 root 或拒绝授权时，原有无障碍路径完全不受影响。

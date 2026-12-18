@@ -115,6 +115,45 @@ class MainActivity : AppCompatActivity() {
         }
         port.setOnFocusChangeListener { v, has -> if (!has) savePort(v as EditText) }
 
+        val swRoot = findViewById<MaterialSwitch>(R.id.swRoot)
+        val rootState = findViewById<TextView>(R.id.rootState)
+        swRoot.isChecked = prefs.rootEnabled
+        rootState.text = getString(if (prefs.rootEnabled) R.string.root_granted else R.string.root_off)
+        swRoot.setOnCheckedChangeListener { _, on ->
+            if (!on) {
+                prefs.rootEnabled = false
+                RootShell.close()
+                rootState.text = getString(R.string.root_off)
+                Diag.log("权限", "Root 增强已关（只停用 root 输入通道，不撤销已授权限）")
+                refresh()
+                return@setOnCheckedChangeListener
+            }
+            rootState.text = getString(R.string.root_working)
+            swRoot.isEnabled = false
+            Thread {
+                val results = RootShell.grantAll(this)
+                val rootOk = results.firstOrNull()?.let { it.first != "root" || it.second } ?: false
+                val allOk = results.all { it.second }
+                runOnUiThread {
+                    swRoot.isEnabled = true
+                    prefs.rootEnabled = rootOk
+                    swRoot.isChecked = rootOk
+                    rootState.text = getString(when {
+                        !rootOk -> R.string.root_none
+                        allOk -> R.string.root_granted
+                        else -> R.string.root_denied
+                    })
+                    val failed = results.filter { !it.second }.map { it.first }
+                    Toast.makeText(this,
+                        if (failed.isEmpty()) getString(R.string.root_granted)
+                        else "失败：" + failed.joinToString("、"),
+                        Toast.LENGTH_LONG).show()
+                    Diag.log("权限", "Root 增强开启结果 root=$rootOk 失败项=${failed.joinToString(",")}")
+                    restart(); refresh()
+                }
+            }.start()
+        }
+
         findViewById<MaterialButton>(R.id.btnDiag).setOnClickListener { showDiag() }
         findViewById<MaterialButton>(R.id.btnDiagCopy).setOnClickListener { copyDiag() }
         findViewById<MaterialButton>(R.id.btnDiagExport).setOnClickListener { exportDiag() }
@@ -160,7 +199,14 @@ class MainActivity : AppCompatActivity() {
         try {
             val dir = java.io.File(cacheDir, "diag").apply { mkdirs() }
             val f = java.io.File(dir, "vitRemote-diag.txt")
-            f.writeText(diagText())
+            var text = diagText()
+            text += if (prefs.rootEnabled) {
+                val pin = prefs.pin
+                val logcat = RootShell.logcatTail(packageName)
+                    .lines().filter { pin.isEmpty() || !it.contains(pin) }.joinToString("\n")
+                "\n\n===== logcat（root 读取，本包名/崩溃相关）=====\n" + logcat
+            } else "\n\n===== logcat =====\n（Root 增强未开启，未读取）"
+            f.writeText(text)
             val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"

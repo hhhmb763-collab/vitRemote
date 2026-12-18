@@ -59,10 +59,15 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
 
     override fun onServiceConnected() {
         Diag.init(this)
+        // prefs is set below; root channel check happens after applyConfig
         instance = this
         prefs = Prefs(this)
         Diag.log("service", "无障碍服务已连接，Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT}")
         applyConfig()
+        if (prefs.rootEnabled) Thread {
+            val ok = RootShell.check()
+            Diag.log("控制", "输入通道=${if (ok) "root（实时拖拽仍走无障碍）" else "无障碍（root 不可用已回退）"}")
+        }.start()
     }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
@@ -142,14 +147,14 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
             if (msg[0] in "atlse") typedText = null // focus/content may change
             when (msg[0]) {
                 'a' -> globalAct(c, arg)
-                't' -> { val p = nums(arg); gesture(p[0], p[1], p[0], p[1], 40) }
-                'l' -> { val p = nums(arg); gesture(p[0], p[1], p[0], p[1], 700) }
-                's' -> { val p = nums(arg); gesture(p[0], p[1], p[2], p[3], p.getOrElse(4) { 250 }) }
+                't' -> { val p = nums(arg); if (!rootTap(p[0], p[1])) gesture(p[0], p[1], p[0], p[1], 40) }
+                'l' -> { val p = nums(arg); if (!rootSwipe(p[0], p[1], p[0], p[1], 700)) gesture(p[0], p[1], p[0], p[1], 700) }
+                's' -> { val p = nums(arg); if (!rootSwipe(p[0], p[1], p[2], p[3], p.getOrElse(4) { 250 })) gesture(p[0], p[1], p[2], p[3], p.getOrElse(4) { 250 }) }
                 'v' -> volume(arg)
-                'x' -> type(c) { it + msg.substring(2) }
-                'b' -> type(c) { if (it.isEmpty()) it else it.substring(0, it.offsetByCodePoints(it.length, -1)) }
+                'x' -> { val s = msg.substring(2); if (!(rootActive() && RootShell.textAscii(s))) type(c) { it + s } }
+                'b' -> if (rootActive()) RootShell.key(67) else type(c) { if (it.isEmpty()) it else it.substring(0, it.offsetByCodePoints(it.length, -1)) }
                 'P' -> powerKey()
-                'e' -> imeEnter(c)
+                'e' -> if (rootActive()) RootShell.key(66) else imeEnter(c)
                 'i' -> c.send(info())
                 'c' -> requestFull(c)
                 'd' -> { val p = nums(arg); touch(0, p[0], p[1]) }
@@ -182,6 +187,22 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     }
 
     private fun nums(s: String) = s.split(',').map { it.trim().toInt() }
+
+    private fun rootActive() = prefs.rootEnabled && RootShell.available
+
+    private fun px(v: Int, max: Int) = (v.coerceIn(0, 10000) * (max - 1) / 10000f).toInt()
+
+    private fun rootTap(x: Int, y: Int): Boolean {
+        if (!rootActive()) return false
+        val sz = DeviceInfo.screenSize(this)
+        RootShell.tap(px(x, sz.x), px(y, sz.y)); return true
+    }
+
+    private fun rootSwipe(x1: Int, y1: Int, x2: Int, y2: Int, ms: Int): Boolean {
+        if (!rootActive()) return false
+        val sz = DeviceInfo.screenSize(this)
+        RootShell.swipe(px(x1, sz.x), px(y1, sz.y), px(x2, sz.x), px(y2, sz.y), ms); return true
+    }
 
     private fun err(c: WebServer.Client, m: String) = c.send(DeviceInfo.toJson(mapOf("t" to "err", "m" to m)))
 
@@ -227,6 +248,10 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
             "shot" -> if (Build.VERSION.SDK_INT >= 28) GLOBAL_ACTION_TAKE_SCREENSHOT else -1
             else -> -1
         }
+        val keyCode = when (a) {
+            "back" -> 4; "home" -> 3; "recents" -> 187; "power" -> 26; else -> -1
+        }
+        if (rootActive() && keyCode > 0) { RootShell.key(keyCode); return }
         if (id < 0 || !performGlobalAction(id)) err(c, "此设备不支持该操作：$a")
     }
 
@@ -241,6 +266,9 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     }
 
     private fun volume(a: String) {
+        if (rootActive()) {
+            RootShell.key(when (a) { "up" -> 24; "down" -> 25; else -> 164 }); return
+        }
         val dir = when (a) {
             "up" -> AudioManager.ADJUST_RAISE
             "down" -> AudioManager.ADJUST_LOWER
@@ -278,6 +306,7 @@ class RemoteService : AccessibilityService(), WebServer.Listener {
     /** Short press of the power key: screen on => lock, screen off => wake. */
     @Suppress("DEPRECATION")
     private fun powerKey() {
+        if (rootActive()) { RootShell.key(26); return }
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         if (pm.isInteractive) {
             val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
